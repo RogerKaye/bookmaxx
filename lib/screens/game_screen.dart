@@ -93,6 +93,16 @@ class _GameScreenState extends State<GameScreen> {
           ),
         );
       });
+    } else if (result.leveledUp && mounted) {
+      Future.delayed(const Duration(milliseconds: 280), () {
+        if (!mounted) return;
+        showLevelUpDialog(
+          context,
+          result: result,
+          currentScore: widget.engine.score,
+          strings: widget.engine.strings,
+        );
+      });
     }
   }
 

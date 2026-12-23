@@ -184,4 +184,43 @@ class AppStrings {
   String get tipsText => isRu
       ? 'Советы: нажимайте или ведите пальцем по соседним буквам. Нажмите на предыдущую плитку, чтобы вернуться, дважды нажмите на последнюю для быстрой отправки. Буква Ё засчитывается как Е!'
       : 'Tips: Tap or drag across adjacent tiles. Tap an earlier tile to backtrack, double-tap the last tile to submit fast, and spell the Bonus Word for 3× points + cooling 1 fire tile.';
+
+  // Level Up dialog
+  String levelUpTitle(int newLevel) =>
+      isRu ? 'Уровень $newLevel!' : 'Level $newLevel Reached!';
+  String levelUpSubtitle(int completedLevel) => isRu
+      ? 'Уровень $completedLevel пройден! Итоги уровня:'
+      : 'Level $completedLevel complete! Your highlights:';
+  String get levelLongestWordLabel =>
+      isRu ? 'Самое длинное слово' : 'Longest Word';
+  String get levelHighestWordLabel =>
+      isRu ? 'Лучшее слово по очкам' : 'Highest-Scoring Word';
+  String get currentScoreLabel => isRu ? 'Текущий счёт' : 'Current Score';
+  String get continuePlaying => isRu ? 'Дальше' : 'Continue';
+  String letterCountLabel(int count) {
+    if (isRu) {
+      final mod100 = count % 100;
+      final mod10 = count % 10;
+      if (mod100 >= 11 && mod100 <= 14) return '$count букв';
+      if (mod10 == 1) return '$count буква';
+      if (mod10 >= 2 && mod10 <= 4) return '$count буквы';
+      return '$count букв';
+    }
+    return count == 1 ? '1 letter' : '$count letters';
+  }
+
+  // Hall of Fame / Leaderboards tabs
+  String get tabHallOfFame => isRu ? 'Рекорды' : 'Hall of Fame';
+  String get tabTileGuide => isRu ? 'Правила' : 'Tile Guide';
+  String get subtabHighScores => isRu ? 'Счёт' : 'High Scores';
+  String get subtabLongestWords => isRu ? 'Длинные' : 'Longest';
+  String get subtabBestWords => isRu ? 'Очки' : 'Best Words';
+  String get currentGameBadge => isRu ? 'ТЕКУЩАЯ' : 'LIVE';
+  String get emptyHighScores => isRu
+      ? 'Завершите игру, чтобы попасть в таблицу рекордов!'
+      : 'Finish a game to record your first high score!';
+  String get emptyWordsTable => isRu
+      ? 'Собирайте слова на поле — лучшие попадут сюда!'
+      : 'Spell words on the board to fill this leaderboard!';
+  String wordsCountShort(int count) => isRu ? '$count сл.' : '$count words';
 }

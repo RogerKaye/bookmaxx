@@ -7,7 +7,9 @@ import 'package:bookworm_deluxe/models/language.dart';
 import 'package:bookworm_deluxe/models/tile.dart';
 import 'package:bookworm_deluxe/screens/game_screen.dart';
 import 'package:bookworm_deluxe/services/dictionary_service.dart';
+import 'package:bookworm_deluxe/services/storage_service.dart';
 import 'package:bookworm_deluxe/theme/app_theme.dart';
+import 'package:bookworm_deluxe/widgets/game_dialogs.dart';
 
 void main() {
   group('BookwormEngine grid & adjacency', () {
@@ -182,6 +184,133 @@ void main() {
       expect(res, isNotNull);
       expect(res!.breakdown.spawnedBonusTile, TileKind.green);
       expect(engine.score, greaterThan(0));
+    });
+  });
+
+  group('Level-Up highlights & Hall of Fame leaderboards', () {
+    test('captures longest and highest-scoring words on level up and updates Top-10 tables', () {
+      final dict = DictionaryService()
+        ..loadFromIterable(['QUARTZ', 'CAT', 'JAZZED']);
+      final engine = BookwormEngine(dictionary: dict, random: Random(5));
+      engine.startNewGame(recordPreviousAsPlayed: false);
+
+      // Spell 'QUARTZ' with a Gold 2x tile -> huge points (> 1200 -> Level 2!)
+      engine.columns[1][0] =
+          const BoardTile(id: 801, letter: 'Qu', kind: TileKind.gold);
+      engine.columns[1][1] = const BoardTile(id: 802, letter: 'A');
+      engine.columns[1][2] = const BoardTile(id: 803, letter: 'R');
+      engine.columns[1][3] = const BoardTile(id: 804, letter: 'T');
+      engine.columns[1][4] = const BoardTile(id: 805, letter: 'Z');
+      for (var r = 0; r < 5; r++) {
+        engine.tapTile(GridPos(1, r));
+      }
+
+      final res = engine.submitCurrentWord();
+      expect(res, isNotNull);
+      expect(res!.leveledUp, isTrue);
+      expect(res.previousLevel, 1);
+      expect(res.newLevel, greaterThanOrEqualTo(2));
+      expect(res.levelLongestWord, 'QUARTZ');
+      expect(res.levelBestWord, 'QUARTZ');
+      expect(res.levelBestWordScore, res.breakdown.totalPoints);
+
+      // Verify Hall of Fame word tables updated immediately
+      expect(engine.stats.topLongestWords.first.word, 'QUARTZ');
+      expect(engine.stats.topScoringWords.first.word, 'QUARTZ');
+
+      // Starting a new game records the previous game into topScores
+      final finishedScore = engine.score;
+      engine.startNewGame(recordPreviousAsPlayed: true);
+      expect(engine.stats.topScores, isNotEmpty);
+      expect(engine.stats.topScores.first.score, finishedScore);
+    });
+
+    test('PlayerStats deduplicates words and caps Top-10 tables at 10', () {
+      var stats = const PlayerStats();
+      for (var i = 0; i < 15; i++) {
+        stats = stats.recordWord('WORD${'A' * (i % 6)}', (i + 1) * 100);
+        stats = stats.recordGameScore(
+          score: (i + 1) * 500,
+          level: 2,
+          wordsMade: 10,
+        );
+      }
+      expect(stats.topScores.length, 10);
+      expect(stats.topScores.first.score, 7500);
+      expect(stats.topLongestWords.length, lessThanOrEqualTo(10));
+      expect(stats.topScoringWords.length, lessThanOrEqualTo(10));
+    });
+
+    testWidgets('Level-Up dialog and Hall of Fame tabs render cleanly on iPhone SE',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(375 * 2, 667 * 2);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dict = DictionaryService()..loadFromIterable(['QUARTZ', 'BOOK']);
+      final engine = BookwormEngine(dictionary: dict, random: Random(2));
+      engine.startNewGame(recordPreviousAsPlayed: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: GameScreen(engine: engine),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Open Stats / Hall of Fame sheet and cycle through all 3 sub-tabs + Tile Guide
+      await tester.tap(find.byIcon(Icons.bar_chart_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Hall of Fame'), findsOneWidget);
+      expect(find.text('High Scores'), findsOneWidget);
+      await tester.tap(find.text('Longest'));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tap(find.text('Best Words'));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tap(find.text('Tile Guide'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Emerald Tile (1.5×)'), findsOneWidget);
+
+      // Dismiss bottom sheet, then open Level Up dialog directly to check rendering
+      Navigator.of(tester.element(find.text('Tile Guide'))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      showLevelUpDialog(
+        tester.element(find.byType(GameScreen)),
+        result: const WordSubmissionResult(
+          word: 'QUARTZ',
+          breakdown: ScoreBreakdown(
+            letterPoints: 23,
+            lengthMultiplier: 55,
+            bonusMultiplier: 2.0,
+            isBonusWord: false,
+            extinguishBonus: 0,
+            totalPoints: 2530,
+            spawnedBonusTile: TileKind.gold,
+          ),
+          burningCleared: 0,
+          leveledUp: true,
+          previousLevel: 1,
+          newLevel: 2,
+          levelBestWord: 'QUARTZ',
+          levelBestWordScore: 2530,
+          levelLongestWord: 'QUARTZ',
+          triggeredGameOver: false,
+          matchedBonusWord: false,
+        ),
+        currentScore: 2530,
+        strings: const AppStrings(GameLanguage.en),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Level 2 Reached!'), findsOneWidget);
+      expect(find.text('QUARTZ'), findsNWidgets(2));
+      expect(find.text('+2,530'), findsOneWidget);
     });
   });
 

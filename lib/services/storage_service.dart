@@ -2,7 +2,60 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/language.dart';
 
+class HighScoreEntry {
+  final int score;
+  final int level;
+  final int wordsMade;
+  final String dateIso; // e.g. '2026-12-23'
+
+  const HighScoreEntry({
+    required this.score,
+    required this.level,
+    required this.wordsMade,
+    required this.dateIso,
+  });
+
+  Map<String, dynamic> toJson() => {
+        's': score,
+        'l': level,
+        'w': wordsMade,
+        'd': dateIso,
+      };
+
+  factory HighScoreEntry.fromJson(Map<String, dynamic> json) => HighScoreEntry(
+        score: json['s'] as int? ?? 0,
+        level: json['l'] as int? ?? 1,
+        wordsMade: json['w'] as int? ?? 0,
+        dateIso: json['d'] as String? ?? '',
+      );
+}
+
+class WordRecordEntry {
+  final String word;
+  final int points;
+
+  const WordRecordEntry({
+    required this.word,
+    required this.points,
+  });
+
+  int get length => word.length;
+
+  Map<String, dynamic> toJson() => {
+        'w': word,
+        'p': points,
+      };
+
+  factory WordRecordEntry.fromJson(Map<String, dynamic> json) =>
+      WordRecordEntry(
+        word: json['w'] as String? ?? '',
+        points: json['p'] as int? ?? 0,
+      );
+}
+
 class PlayerStats {
+  static const int maxTableEntries = 10;
+
   final int highScore;
   final int highestLevel;
   final String bestWord;
@@ -10,6 +63,9 @@ class PlayerStats {
   final String longestWord;
   final int totalWordsSubmitted;
   final int gamesPlayed;
+  final List<HighScoreEntry> topScores;
+  final List<WordRecordEntry> topLongestWords;
+  final List<WordRecordEntry> topScoringWords;
 
   const PlayerStats({
     this.highScore = 0,
@@ -19,6 +75,9 @@ class PlayerStats {
     this.longestWord = '',
     this.totalWordsSubmitted = 0,
     this.gamesPlayed = 0,
+    this.topScores = const [],
+    this.topLongestWords = const [],
+    this.topScoringWords = const [],
   });
 
   PlayerStats copyWith({
@@ -29,6 +88,9 @@ class PlayerStats {
     String? longestWord,
     int? totalWordsSubmitted,
     int? gamesPlayed,
+    List<HighScoreEntry>? topScores,
+    List<WordRecordEntry>? topLongestWords,
+    List<WordRecordEntry>? topScoringWords,
   }) {
     return PlayerStats(
       highScore: highScore ?? this.highScore,
@@ -38,6 +100,75 @@ class PlayerStats {
       longestWord: longestWord ?? this.longestWord,
       totalWordsSubmitted: totalWordsSubmitted ?? this.totalWordsSubmitted,
       gamesPlayed: gamesPlayed ?? this.gamesPlayed,
+      topScores: topScores ?? this.topScores,
+      topLongestWords: topLongestWords ?? this.topLongestWords,
+      topScoringWords: topScoringWords ?? this.topScoringWords,
+    );
+  }
+
+  /// Inserts a submitted word into both [topLongestWords] and [topScoringWords]
+  /// (deduplicated by word, keeping the best score for that word, capped at 10).
+  PlayerStats recordWord(String word, int points) {
+    final longestMap = <String, WordRecordEntry>{
+      for (final e in topLongestWords) e.word: e,
+    };
+    final prevLongest = longestMap[word];
+    if (prevLongest == null || points > prevLongest.points) {
+      longestMap[word] = WordRecordEntry(word: word, points: points);
+    }
+    final nextLongest = longestMap.values.toList()
+      ..sort((a, b) {
+        final lenCmp = b.length.compareTo(a.length);
+        if (lenCmp != 0) return lenCmp;
+        return b.points.compareTo(a.points);
+      });
+
+    final scoringMap = <String, WordRecordEntry>{
+      for (final e in topScoringWords) e.word: e,
+    };
+    final prevScoring = scoringMap[word];
+    if (prevScoring == null || points > prevScoring.points) {
+      scoringMap[word] = WordRecordEntry(word: word, points: points);
+    }
+    final nextScoring = scoringMap.values.toList()
+      ..sort((a, b) {
+        final ptsCmp = b.points.compareTo(a.points);
+        if (ptsCmp != 0) return ptsCmp;
+        return b.length.compareTo(a.length);
+      });
+
+    return copyWith(
+      topLongestWords: nextLongest.take(maxTableEntries).toList(),
+      topScoringWords: nextScoring.take(maxTableEntries).toList(),
+    );
+  }
+
+  /// Records a completed game into [topScores] (sorted highest score first, capped at 10).
+  PlayerStats recordGameScore({
+    required int score,
+    required int level,
+    required int wordsMade,
+    DateTime? timestamp,
+  }) {
+    if (score <= 0) return this;
+    final dt = timestamp ?? DateTime.now();
+    final dateIso =
+        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+    final updated = [
+      ...topScores,
+      HighScoreEntry(
+        score: score,
+        level: level,
+        wordsMade: wordsMade,
+        dateIso: dateIso,
+      ),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+
+    return copyWith(
+      highScore: score > highScore ? score : highScore,
+      highestLevel: level > highestLevel ? level : highestLevel,
+      topScores: updated.take(maxTableEntries).toList(),
     );
   }
 
@@ -49,6 +180,9 @@ class PlayerStats {
         'longestWord': longestWord,
         'totalWordsSubmitted': totalWordsSubmitted,
         'gamesPlayed': gamesPlayed,
+        'topScores': topScores.map((e) => e.toJson()).toList(),
+        'topLongestWords': topLongestWords.map((e) => e.toJson()).toList(),
+        'topScoringWords': topScoringWords.map((e) => e.toJson()).toList(),
       };
 
   factory PlayerStats.fromJson(Map<String, dynamic> json) => PlayerStats(
@@ -59,6 +193,15 @@ class PlayerStats {
         longestWord: json['longestWord'] as String? ?? '',
         totalWordsSubmitted: json['totalWordsSubmitted'] as int? ?? 0,
         gamesPlayed: json['gamesPlayed'] as int? ?? 0,
+        topScores: (json['topScores'] as List<dynamic>? ?? [])
+            .map((e) => HighScoreEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        topLongestWords: (json['topLongestWords'] as List<dynamic>? ?? [])
+            .map((e) => WordRecordEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        topScoringWords: (json['topScoringWords'] as List<dynamic>? ?? [])
+            .map((e) => WordRecordEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 

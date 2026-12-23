@@ -381,7 +381,11 @@ class WordSubmissionResult {
   final ScoreBreakdown breakdown;
   final int burningCleared;
   final bool leveledUp;
+  final int previousLevel;
   final int newLevel;
+  final String levelBestWord;
+  final int levelBestWordScore;
+  final String levelLongestWord;
   final bool triggeredGameOver;
   final bool matchedBonusWord;
 
@@ -390,7 +394,11 @@ class WordSubmissionResult {
     required this.breakdown,
     required this.burningCleared,
     required this.leveledUp,
+    required this.previousLevel,
     required this.newLevel,
+    required this.levelBestWord,
+    required this.levelBestWordScore,
+    required this.levelLongestWord,
     required this.triggeredGameOver,
     required this.matchedBonusWord,
   });

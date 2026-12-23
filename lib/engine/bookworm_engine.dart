@@ -70,6 +70,11 @@ class BookwormEngine extends ChangeNotifier {
   int _sessionBestWordScore = 0;
   String _sessionLongestWord = '';
 
+  // Current-level records (shown on Level Up, then reset for next level)
+  String _levelBestWord = '';
+  int _levelBestWordScore = 0;
+  String _levelLongestWord = '';
+
   BookwormEngine({
     required this.dictionary,
     this.storage,
@@ -331,7 +336,13 @@ class BookwormEngine extends ChangeNotifier {
 
   void startNewGame({bool recordPreviousAsPlayed = true}) {
     if (recordPreviousAsPlayed && _wordsMade > 0) {
-      _stats = _stats.copyWith(gamesPlayed: _stats.gamesPlayed + 1);
+      _stats = _stats
+          .copyWith(gamesPlayed: _stats.gamesPlayed + 1)
+          .recordGameScore(
+            score: _score,
+            level: _level,
+            wordsMade: _wordsMade,
+          );
       storage?.saveStats(_language, _stats);
     }
 
@@ -348,6 +359,9 @@ class BookwormEngine extends ChangeNotifier {
     _sessionBestWord = '';
     _sessionBestWordScore = 0;
     _sessionLongestWord = '';
+    _levelBestWord = '';
+    _levelBestWordScore = 0;
+    _levelLongestWord = '';
 
     _generateFreshBoard();
     _pickNextBonusWord();
@@ -526,6 +540,28 @@ class BookwormEngine extends ChangeNotifier {
       _sessionLongestWord = word;
     }
 
+    if (breakdown.totalPoints > _levelBestWordScore) {
+      _levelBestWordScore = breakdown.totalPoints;
+      _levelBestWord = word;
+    }
+    if (word.length > _levelLongestWord.length) {
+      _levelLongestWord = word;
+    }
+
+    final completedLevelBestWord =
+        _levelBestWord.isNotEmpty ? _levelBestWord : _sessionBestWord;
+    final completedLevelBestWordScore = _levelBestWord.isNotEmpty
+        ? _levelBestWordScore
+        : _sessionBestWordScore;
+    final completedLevelLongestWord =
+        _levelLongestWord.isNotEmpty ? _levelLongestWord : _sessionLongestWord;
+
+    if (leveledUp) {
+      _levelBestWord = '';
+      _levelBestWordScore = 0;
+      _levelLongestWord = '';
+    }
+
     _updateStats(word, breakdown.totalPoints);
 
     final selectedSet = _selected.toSet();
@@ -573,7 +609,13 @@ class BookwormEngine extends ChangeNotifier {
     if (burnedOutPos != null) {
       _isGameOver = true;
       _gameOverTilePos = burnedOutPos;
-      _stats = _stats.copyWith(gamesPlayed: _stats.gamesPlayed + 1);
+      _stats = _stats
+          .copyWith(gamesPlayed: _stats.gamesPlayed + 1)
+          .recordGameScore(
+            score: _score,
+            level: _level,
+            wordsMade: _wordsMade,
+          );
       storage?.saveStats(_language, _stats);
       storage?.clearSavedGame(_language);
     } else {
@@ -590,7 +632,11 @@ class BookwormEngine extends ChangeNotifier {
       breakdown: breakdown,
       burningCleared: burningCleared,
       leveledUp: leveledUp,
+      previousLevel: previousLevel,
       newLevel: _level,
+      levelBestWord: completedLevelBestWord,
+      levelBestWordScore: completedLevelBestWordScore,
+      levelLongestWord: completedLevelLongestWord,
       triggeredGameOver: _isGameOver,
       matchedBonusWord: breakdown.isBonusWord,
     );
@@ -784,9 +830,11 @@ class BookwormEngine extends ChangeNotifier {
   }
 
   void _updateStats(String word, int points) {
-    var updated = _stats.copyWith(
-      totalWordsSubmitted: _stats.totalWordsSubmitted + 1,
-    );
+    var updated = _stats
+        .copyWith(
+          totalWordsSubmitted: _stats.totalWordsSubmitted + 1,
+        )
+        .recordWord(word, points);
     if (_score > updated.highScore) {
       updated = updated.copyWith(highScore: _score);
     }
@@ -819,6 +867,9 @@ class BookwormEngine extends ChangeNotifier {
         'sessionBestWord': _sessionBestWord,
         'sessionBestWordScore': _sessionBestWordScore,
         'sessionLongestWord': _sessionLongestWord,
+        'levelBestWord': _levelBestWord,
+        'levelBestWordScore': _levelBestWordScore,
+        'levelLongestWord': _levelLongestWord,
         'recentWords': _recentWords.map((e) => e.toJson()).toList(),
         'columns': _columns
             .map((col) => col.map((tile) => tile.toJson()).toList())
@@ -853,6 +904,9 @@ class BookwormEngine extends ChangeNotifier {
       _sessionBestWord = json['sessionBestWord'] as String? ?? '';
       _sessionBestWordScore = json['sessionBestWordScore'] as int? ?? 0;
       _sessionLongestWord = json['sessionLongestWord'] as String? ?? '';
+      _levelBestWord = json['levelBestWord'] as String? ?? '';
+      _levelBestWordScore = json['levelBestWordScore'] as int? ?? 0;
+      _levelLongestWord = json['levelLongestWord'] as String? ?? '';
       _recentWords = (json['recentWords'] as List<dynamic>? ?? [])
           .map((e) => RecentWordEntry.fromJson(e as Map<String, dynamic>))
           .toList();
