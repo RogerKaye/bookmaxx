@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import '../models/language.dart';
 import '../theme/app_theme.dart';
 
 class BonusWordBar extends StatelessWidget {
   final String bonusWord;
   final String currentWord;
+  final AppStrings strings;
 
   const BonusWordBar({
     super.key,
     required this.bonusWord,
     required this.currentWord,
+    required this.strings,
   });
 
   @override
@@ -35,9 +38,9 @@ class BonusWordBar extends StatelessWidget {
             color: isFullMatch ? AppColors.goldDark : AppColors.gold,
           ),
           const SizedBox(width: 6),
-          const Text(
-            'BONUS',
-            style: TextStyle(
+          Text(
+            strings.bonusLabel,
+            style: const TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.7,
@@ -76,6 +79,7 @@ class BonusWordBar extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(
@@ -83,7 +87,7 @@ class BonusWordBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              isFullMatch ? 'MATCH!' : '3× + COOL',
+              isFullMatch ? strings.bonusMatchBadge : strings.bonusRewardBadge,
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w800,

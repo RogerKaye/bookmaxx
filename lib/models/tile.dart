@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'language.dart';
 
 enum TileKind {
   normal,
@@ -94,7 +95,7 @@ class GridPos {
 
 class BoardTile {
   final int id;
-  final String letter; // 'A'..'Z' or 'Qu'
+  final String letter; // 'A'..'Z', 'Qu', or Cyrillic 'А'..'Я'
   final TileKind kind;
   final bool justSpawned; // Newly dropped burning tiles don't burn on turn 0
 
@@ -147,10 +148,9 @@ class BoardTile {
   }
 }
 
-/// Letter point values and balanced English letter frequencies modeled after
-/// Bookworm Deluxe so boards always have plenty of vowels and playable combos.
+/// Letter point values and balanced frequencies for English and Russian (Cyrillic).
 class LetterBag {
-  static const Map<String, int> letterPoints = {
+  static const Map<String, int> englishPoints = {
     'A': 1,
     'E': 1,
     'I': 1,
@@ -179,8 +179,44 @@ class LetterBag {
     'Z': 10,
   };
 
-  /// Weighted distribution tuned for fun word generation (approx 41% vowels).
-  static const Map<String, int> _weights = {
+  /// Classic Russian Эрудит / Scrabble point scale (Ё folded into Е).
+  static const Map<String, int> russianPoints = {
+    'О': 1,
+    'Е': 1,
+    'А': 1,
+    'И': 1,
+    'Н': 1,
+    'Т': 1,
+    'С': 1,
+    'Р': 1,
+    'В': 1,
+    'Л': 1,
+    'К': 2,
+    'М': 2,
+    'Д': 2,
+    'П': 2,
+    'У': 2,
+    'Я': 3,
+    'Б': 3,
+    'Г': 3,
+    'Ь': 3,
+    'Ч': 3,
+    'Ы': 3,
+    'Й': 4,
+    'З': 4,
+    'Ж': 4,
+    'Х': 4,
+    'Ю': 5,
+    'Ш': 5,
+    'Ц': 5,
+    'Щ': 5,
+    'Э': 8,
+    'Ф': 8,
+    'Ъ': 10,
+  };
+
+  /// Balanced English tile weights (~41% vowels).
+  static const Map<String, int> _englishWeights = {
     'E': 13,
     'A': 10,
     'I': 9,
@@ -209,13 +245,61 @@ class LetterBag {
     'Z': 1,
   };
 
-  static const Set<String> vowels = {'A', 'E', 'I', 'O', 'U'};
+  /// Balanced Russian tile weights (~42% vowels, authentic Эрудит distribution).
+  static const Map<String, int> _russianWeights = {
+    'О': 11,
+    'Е': 10,
+    'А': 10,
+    'И': 9,
+    'Н': 7,
+    'Т': 7,
+    'С': 6,
+    'Р': 6,
+    'В': 5,
+    'Л': 5,
+    'К': 4,
+    'М': 4,
+    'Д': 4,
+    'П': 4,
+    'У': 4,
+    'Я': 3,
+    'Б': 2,
+    'Г': 2,
+    'Ь': 2,
+    'Ч': 2,
+    'Ы': 2,
+    'Й': 2,
+    'З': 2,
+    'Ж': 2,
+    'Х': 2,
+    'Ю': 1,
+    'Ш': 1,
+    'Ц': 1,
+    'Щ': 1,
+    'Э': 1,
+    'Ф': 1,
+    'Ъ': 1,
+  };
 
-  static final List<String> _weightedPool = _buildPool();
+  static const Set<String> englishVowels = {'A', 'E', 'I', 'O', 'U'};
+  static const Set<String> russianVowels = {
+    'А',
+    'Е',
+    'И',
+    'О',
+    'У',
+    'Ы',
+    'Э',
+    'Ю',
+    'Я',
+  };
 
-  static List<String> _buildPool() {
+  static final List<String> _englishPool = _buildPool(_englishWeights);
+  static final List<String> _russianPool = _buildPool(_russianWeights);
+
+  static List<String> _buildPool(Map<String, int> weights) {
     final list = <String>[];
-    _weights.forEach((letter, weight) {
+    weights.forEach((letter, weight) {
       for (var i = 0; i < weight; i++) {
         list.add(letter);
       }
@@ -223,16 +307,42 @@ class LetterBag {
     return list;
   }
 
-  static int pointsFor(String letter) {
-    return letterPoints[letter] ?? letterPoints[letter.toUpperCase()] ?? 1;
+  static bool isVowel(String letter, GameLanguage language) {
+    final up = letter.toUpperCase();
+    return language == GameLanguage.ru
+        ? russianVowels.contains(up)
+        : englishVowels.contains(up);
   }
 
-  static String randomLetter(Random rng, {bool forceVowel = false}) {
-    if (forceVowel) {
-      const vowelPool = ['A', 'A', 'E', 'E', 'E', 'I', 'I', 'O', 'O', 'U'];
-      return vowelPool[rng.nextInt(vowelPool.length)];
+  static int pointsFor(String letter) {
+    final up = letter.toUpperCase();
+    return englishPoints[letter] ??
+        englishPoints[up] ??
+        russianPoints[up] ??
+        1;
+  }
+
+  static String randomLetter(
+    Random rng, {
+    GameLanguage language = GameLanguage.en,
+    bool forceVowel = false,
+  }) {
+    if (language == GameLanguage.ru) {
+      if (forceVowel) {
+        const ruVowelPool = [
+          'О', 'О', 'О', 'А', 'А', 'А', 'Е', 'Е', 'Е',
+          'И', 'И', 'У', 'Я', 'Ы',
+        ];
+        return ruVowelPool[rng.nextInt(ruVowelPool.length)];
+      }
+      return _russianPool[rng.nextInt(_russianPool.length)];
     }
-    return _weightedPool[rng.nextInt(_weightedPool.length)];
+
+    if (forceVowel) {
+      const enVowelPool = ['A', 'A', 'E', 'E', 'E', 'I', 'I', 'O', 'O', 'U'];
+      return enVowelPool[rng.nextInt(enVowelPool.length)];
+    }
+    return _englishPool[rng.nextInt(_englishPool.length)];
   }
 }
 

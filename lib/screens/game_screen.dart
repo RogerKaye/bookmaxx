@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../engine/bookworm_engine.dart';
-import '../models/tile.dart';
+import '../models/language.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_bar.dart';
 import '../widgets/bonus_word_bar.dart';
@@ -50,6 +50,8 @@ class _GameScreenState extends State<GameScreen> {
     final result = widget.engine.submitCurrentWord();
     if (result == null) return;
 
+    final s = widget.engine.strings;
+
     if (result.matchedBonusWord ||
         result.breakdown.spawnedBonusTile != null ||
         result.leveledUp) {
@@ -62,15 +64,15 @@ class _GameScreenState extends State<GameScreen> {
       '${result.word} +${result.breakdown.totalPoints}',
     ];
     if (result.matchedBonusWord) {
-      parts.add('BONUS WORD!');
+      parts.add(s.feedbackBonusWord);
     } else if (result.breakdown.spawnedBonusTile != null) {
-      parts.add('${result.breakdown.spawnedBonusTile!.displayName} tile!');
+      parts.add(s.feedbackBonusTile(result.breakdown.spawnedBonusTile!));
     }
     if (result.burningCleared > 0) {
-      parts.add('Fire cooled!');
+      parts.add(s.feedbackFireCooled);
     }
     if (result.leveledUp) {
-      parts.add('Level ${result.newLevel}!');
+      parts.add(s.feedbackLevelUp(result.newLevel));
     }
 
     final color = result.matchedBonusWord
@@ -94,30 +96,41 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
+  Future<void> _handleToggleLanguage() async {
+    HapticFeedback.selectionClick();
+    final nextLang = widget.engine.language.toggled;
+    await widget.engine.setLanguage(nextLang);
+    if (!mounted) return;
+    _showFeedback(
+      widget.engine.strings.feedbackSwitchedLanguage(nextLang),
+      AppColors.primary,
+    );
+  }
+
   Future<void> _handleScramble() async {
+    final s = widget.engine.strings;
     final confirmed = await showScrambleConfirmDialog(
       context,
       level: widget.engine.level,
+      strings: s,
     );
     if (!confirmed || !mounted) return;
 
     HapticFeedback.mediumImpact();
     final firesAdded = widget.engine.scrambleBoard();
-    _showFeedback(
-      'Board scrambled • $firesAdded fire ${firesAdded == 1 ? 'tile' : 'tiles'} ignited',
-      AppColors.fireDark,
-    );
+    _showFeedback(s.feedbackScrambled(firesAdded), AppColors.fireDark);
   }
 
   Future<void> _handleNewGame() async {
+    final s = widget.engine.strings;
     if (widget.engine.wordsMade == 0) {
       widget.engine.startNewGame(recordPreviousAsPlayed: false);
       return;
     }
-    final confirmed = await showNewGameConfirmDialog(context);
+    final confirmed = await showNewGameConfirmDialog(context, strings: s);
     if (!confirmed || !mounted) return;
     widget.engine.startNewGame();
-    _showFeedback('Fresh board ready!', AppColors.primary);
+    _showFeedback(s.feedbackFreshBoard, AppColors.primary);
   }
 
   @override
@@ -129,6 +142,7 @@ class _GameScreenState extends State<GameScreen> {
           animation: widget.engine,
           builder: (context, _) {
             final engine = widget.engine;
+            final s = engine.strings;
             final breakdown = engine.currentScoreBreakdown;
 
             return Center(
@@ -144,20 +158,28 @@ class _GameScreenState extends State<GameScreen> {
                         level: engine.level,
                         levelProgress: engine.levelProgress,
                         hasDangerFire: engine.hasDangerBurningTile,
-                        onOpenStats: () =>
-                            showStatsAndRulesSheet(context, engine),
+                        strings: s,
+                        isSwitchingLanguage: engine.isSwitchingLanguage,
+                        onToggleLanguage: _handleToggleLanguage,
+                        onOpenStats: () => showStatsAndRulesSheet(
+                          context,
+                          engine,
+                          onToggleLanguage: _handleToggleLanguage,
+                        ),
                         onRequestNewGame: _handleNewGame,
                       ),
                       const SizedBox(height: 8),
                       BonusWordBar(
                         bonusWord: engine.bonusWord,
                         currentWord: engine.currentWord,
+                        strings: s,
                       ),
                       const SizedBox(height: 8),
                       WordPreviewBar(
                         currentWord: engine.currentWord,
                         isValid: engine.isCurrentWordValid,
                         breakdown: breakdown,
+                        strings: s,
                         feedbackMessage: _feedbackMessage,
                         feedbackColor: _feedbackColor,
                         onTapSubmit: _handleSubmit,
@@ -174,6 +196,7 @@ class _GameScreenState extends State<GameScreen> {
                         hasSelection: engine.selected.isNotEmpty,
                         isValidWord: engine.isCurrentWordValid,
                         previewPoints: breakdown.totalPoints,
+                        strings: s,
                         onScramble: _handleScramble,
                         onSubmit: _handleSubmit,
                         onClear: () {

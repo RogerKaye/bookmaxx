@@ -60,6 +60,7 @@ flutter:
 
   assets:
     - assets/dict/words.txt
+    - assets/dict/words_ru.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../models/language.dart';
 import '../theme/app_theme.dart';
 
 class ActionBar extends StatelessWidget {
   final bool hasSelection;
   final bool isValidWord;
   final int previewPoints;
+  final AppStrings strings;
   final VoidCallback onScramble;
   final VoidCallback onSubmit;
   final VoidCallback onClear;
@@ -14,6 +16,7 @@ class ActionBar extends StatelessWidget {
     required this.hasSelection,
     required this.isValidWord,
     required this.previewPoints,
+    required this.strings,
     required this.onScramble,
     required this.onSubmit,
     required this.onClear,
@@ -38,16 +41,16 @@ class ActionBar extends StatelessWidget {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             ),
-            child: const Column(
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.shuffle_rounded, size: 18, color: AppColors.fire),
-                SizedBox(height: 2),
+                const Icon(Icons.shuffle_rounded, size: 18, color: AppColors.fire),
+                const SizedBox(height: 2),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    'Scramble',
-                    style: TextStyle(
+                    strings.scramble,
+                    style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       height: 1.0,
@@ -89,7 +92,9 @@ class ActionBar extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      isValidWord ? 'Submit  +$previewPoints' : 'Submit Word',
+                      isValidWord
+                          ? strings.submitPoints(previewPoints)
+                          : strings.submitWord,
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
@@ -122,16 +127,16 @@ class ActionBar extends StatelessWidget {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             ),
-            child: const Column(
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.close_rounded, size: 19),
-                SizedBox(height: 2),
+                const Icon(Icons.close_rounded, size: 19),
+                const SizedBox(height: 2),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    'Clear',
-                    style: TextStyle(
+                    strings.clear,
+                    style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       height: 1.0,

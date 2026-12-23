@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import '../models/language.dart';
 import '../models/tile.dart';
 import '../services/dictionary_service.dart';
 import '../services/storage_service.dart';
@@ -29,7 +30,7 @@ class RecentWordEntry {
       );
 }
 
-/// Core Bookworm Deluxe game engine.
+/// Core Bookmaxx (Bookworm Deluxe) game engine with full English & Russian support.
 ///
 /// Grid geometry:
 /// - 7 columns (0..6)
@@ -45,6 +46,9 @@ class BookwormEngine extends ChangeNotifier {
   final StorageService? storage;
   final Random _rng;
 
+  GameLanguage _language;
+  bool _isSwitchingLanguage = false;
+
   List<List<BoardTile>> _columns = [];
   final List<GridPos> _selected = [];
   int _nextTileId = 1;
@@ -54,7 +58,7 @@ class BookwormEngine extends ChangeNotifier {
   int _wordsMade = 0;
   int _turnsSinceLastBurn = 0;
   int _scramblesUsed = 0;
-  String _bonusWord = 'BOOKS';
+  String _bonusWord = 'BOOK';
   int _bonusWordsCompleted = 0;
   bool _isGameOver = false;
   GridPos? _gameOverTilePos;
@@ -69,10 +73,16 @@ class BookwormEngine extends ChangeNotifier {
   BookwormEngine({
     required this.dictionary,
     this.storage,
+    GameLanguage initialLanguage = GameLanguage.en,
     Random? random,
-  }) : _rng = random ?? Random();
+  })  : _language = initialLanguage,
+        _rng = random ?? Random();
 
   // --- Public getters ---
+
+  GameLanguage get language => _language;
+  AppStrings get strings => AppStrings(_language);
+  bool get isSwitchingLanguage => _isSwitchingLanguage;
 
   List<List<BoardTile>> get columns => _columns;
   List<GridPos> get selected => List.unmodifiable(_selected);
@@ -111,10 +121,8 @@ class BookwormEngine extends ChangeNotifier {
     }
     if (dc == -1 || dc == 1) {
       if (a.col.isEven) {
-        // Even col (y = row + 1.0) touches odd col (y = r' + 0.5) at r' = row or row + 1
         return dr == 0 || dr == 1;
       } else {
-        // Odd col (y = row + 0.5) touches even col (y = r' + 1.0) at r' = row - 1 or row
         return dr == -1 || dr == 0;
       }
     }
@@ -165,14 +173,15 @@ class BookwormEngine extends ChangeNotifier {
   bool get isCurrentWordValid {
     final word = currentWord;
     if (word.length < 3) return false;
-    return dictionary.isValidWord(word);
+    return dictionary.isValidWord(word, language: _language);
   }
 
   bool get hasDangerBurningTile {
     if (!hasBoard) return false;
     for (var col = 0; col < numCols; col++) {
       final bottomRow = rowsInCol(col) - 1;
-      if (_columns[col][bottomRow].kind == TileKind.burning) {
+      final t = _columns[col][bottomRow];
+      if (t.kind == TileKind.burning && !t.justSpawned) {
         return true;
       }
     }
@@ -190,10 +199,8 @@ class BookwormEngine extends ChangeNotifier {
     return count;
   }
 
-  /// Score required to reach [targetLevel].
   static int scoreForLevel(int targetLevel) {
     if (targetLevel <= 1) return 0;
-    // Level 2: 1200, Level 3: 3200, Level 4: 6000, Level 5: 9600, etc.
     final n = targetLevel - 1;
     return n * 800 + n * n * 400;
   }
@@ -207,7 +214,6 @@ class BookwormEngine extends ChangeNotifier {
     return ((_score - currentLevelFloor) / span).clamp(0.0, 1.0);
   }
 
-  /// Calculates the live score breakdown for the currently selected tiles.
   ScoreBreakdown get currentScoreBreakdown {
     if (_selected.isEmpty || !hasBoard) return ScoreBreakdown.empty;
     return calculateScore(_selected.map(tileAt).toList(), currentWord);
@@ -279,12 +285,42 @@ class BookwormEngine extends ChangeNotifier {
     return null;
   }
 
-  // --- Initialization & Persistence ---
+  // --- Initialization, Language Switching & Persistence ---
 
   Future<void> initialize() async {
     if (storage != null) {
-      _stats = await storage!.loadStats();
-      final saved = await storage!.loadSavedGame();
+      _language = await storage!.loadLanguage();
+    }
+    await dictionary.load(_language);
+    await _loadOrStartForCurrentLanguage();
+  }
+
+  /// Switches between English and Russian, keeping each language's saved board
+  /// and personal records completely separate!
+  Future<void> setLanguage(GameLanguage newLanguage) async {
+    if (newLanguage == _language || _isSwitchingLanguage) return;
+
+    // Save current board before switching away
+    _persistState();
+
+    _isSwitchingLanguage = true;
+    notifyListeners();
+
+    try {
+      await dictionary.load(newLanguage);
+      _language = newLanguage;
+      await storage?.saveLanguage(newLanguage);
+      await _loadOrStartForCurrentLanguage();
+    } finally {
+      _isSwitchingLanguage = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadOrStartForCurrentLanguage() async {
+    if (storage != null) {
+      _stats = await storage!.loadStats(_language);
+      final saved = await storage!.loadSavedGame(_language);
       if (saved != null && _tryRestoreSnapshot(saved)) {
         notifyListeners();
         return;
@@ -296,7 +332,7 @@ class BookwormEngine extends ChangeNotifier {
   void startNewGame({bool recordPreviousAsPlayed = true}) {
     if (recordPreviousAsPlayed && _wordsMade > 0) {
       _stats = _stats.copyWith(gamesPlayed: _stats.gamesPlayed + 1);
-      storage?.saveStats(_stats);
+      storage?.saveStats(_language, _stats);
     }
 
     _selected.clear();
@@ -329,8 +365,7 @@ class BookwormEngine extends ChangeNotifier {
   }
 
   BoardTile _createRandomTile({TileKind kind = TileKind.normal}) {
-    // Keep overall vowel ratio healthy (~36-44%)
-    final letter = LetterBag.randomLetter(_rng);
+    final letter = LetterBag.randomLetter(_rng, language: _language);
     return BoardTile(
       id: _nextTileId++,
       letter: letter,
@@ -343,19 +378,24 @@ class BookwormEngine extends ChangeNotifier {
     var vowelCount = 0;
     for (final col in _columns) {
       for (final tile in col) {
-        if (LetterBag.vowels.contains(tile.letter)) vowelCount++;
+        if (LetterBag.isVowel(tile.letter, _language)) vowelCount++;
       }
     }
-    // Guarantee at least 17 vowels (~33%) on a fresh board
+    final minVowels = _language == GameLanguage.ru ? 19 : 17;
     var attempts = 0;
-    while (vowelCount < 17 && attempts < 40) {
+    while (vowelCount < minVowels && attempts < 40) {
       attempts++;
       final c = _rng.nextInt(numCols);
       final r = _rng.nextInt(rowsInCol(c));
       final t = _columns[c][r];
-      if (!LetterBag.vowels.contains(t.letter) && t.kind == TileKind.normal) {
+      if (!LetterBag.isVowel(t.letter, _language) &&
+          t.kind == TileKind.normal) {
         _columns[c][r] = t.copyWith(
-          letter: LetterBag.randomLetter(_rng, forceVowel: true),
+          letter: LetterBag.randomLetter(
+            _rng,
+            language: _language,
+            forceVowel: true,
+          ),
         );
         vowelCount++;
       }
@@ -370,6 +410,7 @@ class BookwormEngine extends ChangeNotifier {
       }
     }
     _bonusWord = dictionary.pickBonusWord(
+      language: _language,
       level: _level,
       boardLetters: allLetters,
       rng: _rng,
@@ -379,12 +420,6 @@ class BookwormEngine extends ChangeNotifier {
 
   // --- Tile Selection (Tap & Drag) ---
 
-  /// Taps a tile:
-  /// - If tapping the last selected tile: removes it (unless [doubleTapSubmits] is handled in UI).
-  /// - If tapping an earlier selected tile: backtracks selection to that tile.
-  /// - If adjacent to the last selected tile: appends it.
-  /// - If not adjacent: starts a new selection with this tile.
-  /// Returns true if selection changed.
   bool tapTile(GridPos pos) {
     if (_isGameOver || !isValidPos(pos)) return false;
 
@@ -411,7 +446,6 @@ class BookwormEngine extends ChangeNotifier {
       return true;
     }
 
-    // Non-adjacent tap starts a fresh selection immediately
     _selected
       ..clear()
       ..add(pos);
@@ -419,10 +453,6 @@ class BookwormEngine extends ChangeNotifier {
     return true;
   }
 
-  /// Handles continuous finger dragging across tiles.
-  /// - Appends if adjacent & unselected.
-  /// - Backtracks 1 step if dragging back onto the second-to-last tile.
-  /// Returns true if selection changed (so UI can trigger light haptic).
   bool dragEnterTile(GridPos pos) {
     if (_isGameOver || !isValidPos(pos)) return false;
 
@@ -434,14 +464,12 @@ class BookwormEngine extends ChangeNotifier {
 
     if (_selected.last == pos) return false;
 
-    // Smooth backtrack if dragging back onto the previous tile
     if (_selected.length >= 2 && _selected[_selected.length - 2] == pos) {
       _selected.removeLast();
       notifyListeners();
       return true;
     }
 
-    // Ignore already selected tiles further back
     if (_selected.contains(pos)) return false;
 
     if (areAdjacent(_selected.last, pos)) {
@@ -461,8 +489,6 @@ class BookwormEngine extends ChangeNotifier {
 
   // --- Word Submission & Turn Resolution ---
 
-  /// Submits the currently selected word if valid.
-  /// Returns null if the word is invalid or game is over.
   WordSubmissionResult? submitCurrentWord() {
     if (_isGameOver || !isCurrentWordValid) return null;
 
@@ -472,7 +498,6 @@ class BookwormEngine extends ChangeNotifier {
     final burningCleared =
         selectedTiles.where((t) => t.kind == TileKind.burning).length;
 
-    // 1. Update score & level
     _score += breakdown.totalPoints;
     _wordsMade++;
     final previousLevel = _level;
@@ -481,7 +506,6 @@ class BookwormEngine extends ChangeNotifier {
     }
     final leveledUp = _level > previousLevel;
 
-    // 2. Track recent words & records
     _recentWords.insert(
       0,
       RecentWordEntry(
@@ -504,7 +528,6 @@ class BookwormEngine extends ChangeNotifier {
 
     _updateStats(word, breakdown.totalPoints);
 
-    // 3. Remove selected tiles and drop replacement tiles from top
     final selectedSet = _selected.toSet();
     final affectedCols = <int>[];
 
@@ -531,10 +554,8 @@ class BookwormEngine extends ChangeNotifier {
 
     _selected.clear();
 
-    // 4. Spawn Bonus Multiplier tile (Green/Gold/Sapphire/Diamond) for 5+ letter words
     if (breakdown.spawnedBonusTile != null && affectedCols.isNotEmpty) {
       final targetCol = affectedCols[_rng.nextInt(affectedCols.length)];
-      // Place it at the top replacement tile in that column
       final topTile = _columns[targetCol][0];
       _columns[targetCol][0] = topTile.copyWith(
         kind: breakdown.spawnedBonusTile!,
@@ -542,23 +563,20 @@ class BookwormEngine extends ChangeNotifier {
       );
     }
 
-    // 5. Bonus Word reward: extinguish 1 burning tile (if any) & pick next Bonus Word
     if (breakdown.isBonusWord) {
       _bonusWordsCompleted++;
       _extinguishLowestBurningTile();
       _pickNextBonusWord();
     }
 
-    // 6. Advance existing burning tiles downward (burning through tile below!)
     final burnedOutPos = _advanceBurningTiles();
     if (burnedOutPos != null) {
       _isGameOver = true;
       _gameOverTilePos = burnedOutPos;
       _stats = _stats.copyWith(gamesPlayed: _stats.gamesPlayed + 1);
-      storage?.saveStats(_stats);
-      storage?.clearSavedGame();
+      storage?.saveStats(_language, _stats);
+      storage?.clearSavedGame(_language);
     } else {
-      // 7. Potentially spawn a new burning tile at the top of a column
       _maybeSpawnBurningTile(wordLength: word.length, affectedCols: affectedCols);
     }
 
@@ -578,21 +596,25 @@ class BookwormEngine extends ChangeNotifier {
     );
   }
 
-  /// Creates a new tile while gently keeping board vowel ratio balanced.
   BoardTile _createBalancedTile() {
     var vowels = 0;
     var count = 0;
     for (final col in _columns) {
       for (final t in col) {
         count++;
-        if (LetterBag.vowels.contains(t.letter)) vowels++;
+        if (LetterBag.isVowel(t.letter, _language)) vowels++;
       }
     }
     final vowelRatio = count == 0 ? 0.38 : vowels / count;
-    final forceVowel = vowelRatio < 0.30 && _rng.nextDouble() < 0.65;
+    final targetFloor = _language == GameLanguage.ru ? 0.34 : 0.30;
+    final forceVowel = vowelRatio < targetFloor && _rng.nextDouble() < 0.65;
     return BoardTile(
       id: _nextTileId++,
-      letter: LetterBag.randomLetter(_rng, forceVowel: forceVowel),
+      letter: LetterBag.randomLetter(
+        _rng,
+        language: _language,
+        forceVowel: forceVowel,
+      ),
     );
   }
 
@@ -620,9 +642,6 @@ class BookwormEngine extends ChangeNotifier {
     }
   }
 
-  /// Advances every non-newly-spawned burning tile down by burning through
-  /// the tile directly beneath it. If any active burning tile was already on
-  /// the bottom row, returns its GridPos to trigger Game Over.
   GridPos? _advanceBurningTiles() {
     GridPos? gameOverAt;
 
@@ -635,13 +654,11 @@ class BookwormEngine extends ChangeNotifier {
         if (tile.kind != TileKind.burning) continue;
 
         if (tile.justSpawned) {
-          // Clear the grace flag; it will start burning downward next turn
           _columns[col][row] = tile.copyWith(justSpawned: false);
           continue;
         }
 
         if (row == height - 1) {
-          // Burning tile reached the bottom and wasn't cleared -> Game Over!
           gameOverAt ??= GridPos(col, row);
         } else if (_columns[col][row + 1].kind != TileKind.burning) {
           toDestroy.add(row + 1);
@@ -672,15 +689,11 @@ class BookwormEngine extends ChangeNotifier {
   }) {
     _turnsSinceLastBurn++;
 
-    // Gentle grace period on very first 3 words of a new game
     if (_wordsMade < 4) return;
 
-    // Limit max simultaneous burning tiles so the board stays fair & playable
     final maxFires = min(4, 1 + (_level ~/ 2));
     if (burningTileCount >= maxFires) return;
 
-    // Classic Bookworm feel: 3-letter words invite burning tiles more quickly;
-    // 5+ letter words give you breathing room!
     var chance = 0.14 + (_level - 1) * 0.045;
     if (wordLength == 3) {
       chance += 0.18;
@@ -690,7 +703,6 @@ class BookwormEngine extends ChangeNotifier {
       chance -= 0.10;
     }
 
-    // Guarantee periodic excitement if many turns pass without a fire
     if (_turnsSinceLastBurn >= max(4, 9 - _level)) {
       chance = 0.85;
     }
@@ -698,7 +710,6 @@ class BookwormEngine extends ChangeNotifier {
     chance = chance.clamp(0.05, 0.90);
     if (_rng.nextDouble() > chance) return;
 
-    // Pick a column whose top tile is normal (preferring columns without an active fire)
     final candidateCols = <int>[];
     final fallbackCols = <int>[];
 
@@ -725,22 +736,18 @@ class BookwormEngine extends ChangeNotifier {
     _turnsSinceLastBurn = 0;
   }
 
-  /// Classic Bookworm Scramble:
-  /// Replaces/shuffles board letters while preserving bonus tiles, AND
-  /// ignites 1–2 normal tiles as the scramble penalty.
   int scrambleBoard() {
     if (_isGameOver || !hasBoard) return 0;
 
     _selected.clear();
     _scramblesUsed++;
 
-    // Keep bonus tiles and burning tiles' positions/kinds, generate fresh letters everywhere
     for (var col = 0; col < numCols; col++) {
       for (var row = 0; row < rowsInCol(col); row++) {
         final current = _columns[col][row];
         _columns[col][row] = BoardTile(
           id: _nextTileId++,
-          letter: LetterBag.randomLetter(_rng),
+          letter: LetterBag.randomLetter(_rng, language: _language),
           kind: current.kind,
           justSpawned: current.kind == TileKind.burning,
         );
@@ -749,12 +756,11 @@ class BookwormEngine extends ChangeNotifier {
 
     _ensureHealthyVowelBalance();
 
-    // Penalty: ignite 1 tile (or 2 at level 4+) in upper/middle rows (never instant bottom-row death)
     final firesToAdd = _level >= 4 ? 2 : 1;
     var added = 0;
     final candidates = <GridPos>[];
     for (var col = 0; col < numCols; col++) {
-      final maxRow = rowsInCol(col) - 3; // Safe from bottom 2 rows
+      final maxRow = rowsInCol(col) - 3;
       for (var row = 0; row <= maxRow; row++) {
         if (_columns[col][row].kind == TileKind.normal) {
           candidates.add(GridPos(col, row));
@@ -794,13 +800,14 @@ class BookwormEngine extends ChangeNotifier {
       updated = updated.copyWith(longestWord: word);
     }
     _stats = updated;
-    storage?.saveStats(_stats);
+    storage?.saveStats(_language, _stats);
   }
 
   // --- Serialization ---
 
   Map<String, dynamic> toSnapshot() => {
         'v': 1,
+        'lang': _language.code,
         'nextTileId': _nextTileId,
         'score': _score,
         'level': _level,
@@ -840,7 +847,8 @@ class BookwormEngine extends ChangeNotifier {
       _wordsMade = json['wordsMade'] as int? ?? 0;
       _turnsSinceLastBurn = json['turnsSinceLastBurn'] as int? ?? 0;
       _scramblesUsed = json['scramblesUsed'] as int? ?? 0;
-      _bonusWord = json['bonusWord'] as String? ?? 'BOOKS';
+      _bonusWord = json['bonusWord'] as String? ??
+          (_language == GameLanguage.ru ? 'КНИГА' : 'BOOK');
       _bonusWordsCompleted = json['bonusWordsCompleted'] as int? ?? 0;
       _sessionBestWord = json['sessionBestWord'] as String? ?? '';
       _sessionBestWordScore = json['sessionBestWordScore'] as int? ?? 0;
@@ -858,7 +866,7 @@ class BookwormEngine extends ChangeNotifier {
 
   void _persistState() {
     if (storage != null && !_isGameOver && hasBoard) {
-      storage!.saveGame(toSnapshot());
+      storage!.saveGame(_language, toSnapshot());
     }
   }
 }

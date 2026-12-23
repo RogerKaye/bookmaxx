@@ -1,16 +1,16 @@
 import 'dart:math';
 import 'package:flutter/services.dart' show rootBundle;
+import '../models/language.dart';
 
 class DictionaryService {
-  Set<String> _words = {};
-  bool _loaded = false;
+  final Map<GameLanguage, Set<String>> _wordsByLang = {};
 
-  bool get isLoaded => _loaded;
-  int get wordCount => _words.length;
+  bool isLoadedFor(GameLanguage lang) => _wordsByLang.containsKey(lang);
 
-  /// Curated, recognizable 4-to-7 letter words used as Bonus Word goals
-  /// (never obscure Scrabble jargon).
-  static const List<String> curatedBonusWords = [
+  int wordCountFor(GameLanguage lang) => _wordsByLang[lang]?.length ?? 0;
+
+  /// Curated, recognizable 4-to-7 letter English Bonus Words.
+  static const List<String> curatedBonusWordsEn = [
     // 4-letter warmups
     'BOOK', 'WORM', 'READ', 'PAGE', 'TALE', 'GOLD', 'STAR', 'MOON',
     'FIRE', 'WORD', 'GEMS', 'PLAY', 'QUIZ', 'JAZZ', 'GLOW', 'MIND',
@@ -49,9 +49,51 @@ class DictionaryService {
     'RAINBOW', 'THUNDER', 'VOLCANO', 'GLACIER', 'KINGDOM', 'FORTUNE',
   ];
 
-  Future<void> load() async {
-    if (_loaded) return;
-    final raw = await rootBundle.loadString('assets/dict/words.txt');
+  /// Curated, recognizable 4-to-7 letter Russian Bonus Words (Ё folded into Е).
+  static const List<String> curatedBonusWordsRu = [
+    // 4-letter warmups
+    'ИГРА', 'МОРЕ', 'НЕБО', 'ЛУНА', 'СВЕТ', 'СНЕГ', 'ГРОМ', 'ЛИСТ',
+    'ГЛАЗ', 'РУКА', 'ДРУГ', 'ДОЛЯ', 'УРОК', 'ЗНАК', 'ЗВОН', 'КЛАД',
+    'ПЛОД', 'РОЗА', 'СОВА', 'ЛИСА', 'ВОЛК', 'ТИГР', 'ОРЛА', 'СЛОН',
+    'ЗМЕЯ', 'РЫБА', 'ХЛЕБ', 'ТОРГ', 'ПОРТ', 'МОСТ', 'ПАРК', 'ПОЛЕ',
+    'ГОРА', 'РЕКА', 'ВОДА', 'ЗИМА', 'ЛЕТО', 'УТРО', 'НОЧЬ', 'ДЕНЬ',
+    // 5-letter classics
+    'КНИГА', 'СЛОВО', 'БУКВА', 'ОГОНЬ', 'АЛМАЗ', 'МЕЧТА', 'УДАЧА',
+    'ВЕТЕР', 'ДОЖДЬ', 'ВЕСНА', 'ОСЕНЬ', 'ГОРОД', 'ОКЕАН', 'БЕРЕГ',
+    'ВОЛНА', 'ЗЕМЛЯ', 'ТРАВА', 'ЗЕРНО', 'ЯГОДА', 'ГРУША', 'СЛИВА',
+    'ПТИЦА', 'ПЧЕЛА', 'КОШКА', 'МЫШКА', 'БЕЛКА', 'ЗЕБРА', 'ПАНДА',
+    'ЗАМОК', 'БАШНЯ', 'КАРТА', 'ПАРУС', 'ЛОДКА', 'ПОЕЗД', 'ЛАМПА',
+    'СВЕЧА', 'ИСКРА', 'ПЛАМЯ', 'ТЕПЛО', 'ХОЛОД', 'ТУМАН', 'ГРОЗА',
+    'ПЕСНЯ', 'ТАНЕЦ', 'СЦЕНА', 'СЮЖЕТ', 'РОМАН', 'СТИХИ', 'АВТОР',
+    'ТАЙНА', 'ЧУДОМ', 'СИЛАЧ', 'ГЕРОЙ', 'ПРИНЦ', 'КОРОБ', 'СУНДУК',
+    'КАМЕНЬ', 'ПЕСОК', 'МЕТАЛ', 'СЕРЕБ', 'РУБИН', 'ТОПАЗ', 'ЯНТАР',
+    // 6-letter challenges
+    'СОЛНЦЕ', 'ЗВЕЗДА', 'РАДУГА', 'ЗОЛОТО', 'ДРАКОН', 'СКАЗКА',
+    'МУЗЫКА', 'ПОБЕДА', 'ЦВЕТОК', 'КОСМОС', 'ОСТРОВ', 'КОРОНА',
+    'СЕРДЦЕ', 'УЛЫБКА', 'РАДОСТЬ', 'ДРУЖБА', 'ЛЮБОВЬ', 'ДОРОГА',
+    'ТРОПКА', 'МОСТИК', 'ГАВАНЬ', 'КОРАБЛЬ', 'КОМПАС', 'ПОРТАЛ',
+    'РЫЦАРЬ', 'КОРОЛЬ', 'МАСТЕР', 'ЗАГАДКА', 'ЧТЕНИЕ', 'ПИСЬМО',
+    'ТЕТРАДЬ', 'ЖУРНАЛ', 'СЛОВАРЬ', 'ФИГУРА', 'ШАХМАТ', 'ПРИРОДА',
+    'ЛЕСНИК', 'ПОЛЯНА', 'ДОЛИНА', 'ВЕРШИНА', 'ВУЛКАН', 'ЛЕДНИК',
+    'ОБЛАКО', 'МОЛНИЯ', 'РАССВЕТ', 'ЗАКАТЫ', 'ЯБЛОКО', 'ВИШНЯК',
+    // 7-letter high-level goals
+    'СЧАСТЬЕ', 'ИЗУМРУД', 'КРИСТАЛ', 'ПЛАНЕТА', 'ГАЛАКТИ', 'ГОРИЗОН',
+    'ИСТОРИЯ', 'КАРТИНА', 'ВЕРНОСТЬ', 'МУДРОСТЬ', 'КРАСОТА', 'СВОБОДА',
+    'ПРИЗРАК', 'СОЛОВЕЙ', 'МЕДВЕДЬ', 'ДЕЛЬФИН', 'БАБОЧКА', 'ЛАНДЫШИ',
+    'ФОНТАНЫ', 'КАПИТАН', 'МОРЯЧОК', 'ФАНТАЗИ', 'МИСТИКА', 'КЛАССИК',
+  ];
+
+  static String normalizeWord(String word, GameLanguage lang) {
+    final up = word.trim().toUpperCase();
+    return lang == GameLanguage.ru ? up.replaceAll('Ё', 'Е') : up;
+  }
+
+  Future<void> load(GameLanguage language) async {
+    if (_wordsByLang.containsKey(language)) return;
+    final assetPath = language == GameLanguage.ru
+        ? 'assets/dict/words_ru.txt'
+        : 'assets/dict/words.txt';
+    final raw = await rootBundle.loadString(assetPath);
     final set = <String>{};
     for (final line in raw.split('\n')) {
       final w = line.trim();
@@ -59,25 +101,31 @@ class DictionaryService {
         set.add(w);
       }
     }
-    _words = set;
-    _loaded = true;
+    _wordsByLang[language] = set;
   }
 
   /// For unit testing without Flutter asset bundle.
-  void loadFromIterable(Iterable<String> words) {
-    _words = words.map((w) => w.trim().toUpperCase()).where((w) => w.length >= 3).toSet();
-    _loaded = true;
+  void loadFromIterable(
+    Iterable<String> words, {
+    GameLanguage language = GameLanguage.en,
+  }) {
+    _wordsByLang[language] = words
+        .map((w) => normalizeWord(w, language))
+        .where((w) => w.length >= 3)
+        .toSet();
   }
 
-  bool isValidWord(String word) {
-    if (word.length < 3) return false;
-    return _words.contains(word.toUpperCase());
+  bool isValidWord(String word, {GameLanguage language = GameLanguage.en}) {
+    final normalized = normalizeWord(word, language);
+    if (normalized.length < 3) return false;
+    final dict = _wordsByLang[language];
+    if (dict == null) return false;
+    return dict.contains(normalized);
   }
 
-  /// Picks a fun Bonus Word appropriate for the current level.
-  /// Prefers words whose letters overlap well with [boardLetters] so the player
-  /// actually has a fair shot at crafting it.
+  /// Picks a fun Bonus Word appropriate for the current level and language.
   String pickBonusWord({
+    required GameLanguage language,
     required int level,
     required List<String> boardLetters,
     required Random rng,
@@ -86,26 +134,33 @@ class DictionaryService {
     final minLen = level <= 2 ? 4 : (level <= 5 ? 5 : 6);
     final maxLen = level <= 2 ? 5 : (level <= 5 ? 6 : 7);
 
-    final validPool = curatedBonusWords.where((w) {
+    final sourceList = language == GameLanguage.ru
+        ? curatedBonusWordsRu
+        : curatedBonusWordsEn;
+    final dict = _wordsByLang[language];
+
+    final validPool = sourceList.where((w) {
       if (w == exclude) return false;
       if (w.length < minLen || w.length > maxLen) return false;
-      // Ensure it is also in our loaded dictionary if loaded.
-      return !_loaded || _words.contains(w);
+      return dict == null || dict.contains(w);
+    }).toList();
+
+    final fallback = sourceList.where((w) {
+      if (w == exclude) return false;
+      return dict == null || dict.contains(w);
     }).toList();
 
     final pool = validPool.isNotEmpty
         ? validPool
-        : curatedBonusWords.where((w) => w != exclude).toList();
+        : (fallback.isNotEmpty ? fallback : sourceList);
 
-    // Count available single characters on board
     final letterCounts = <String, int>{};
     for (final tileStr in boardLetters) {
-      for (final ch in tileStr.toUpperCase().split('')) {
+      for (final ch in normalizeWord(tileStr, language).split('')) {
         letterCounts[ch] = (letterCounts[ch] ?? 0) + 1;
       }
     }
 
-    // Score each candidate by how many of its letters are currently on the board
     final scored = <MapEntry<String, double>>[];
     for (final word in pool) {
       final needed = <String, int>{};
@@ -117,12 +172,10 @@ class DictionaryService {
         final avail = letterCounts[ch] ?? 0;
         matched += min(count, avail);
       });
-      final ratio = matched / word.length;
-      scored.add(MapEntry(word, ratio));
+      scored.add(MapEntry(word, matched / word.length));
     }
 
     scored.sort((a, b) => b.value.compareTo(a.value));
-    // Pick randomly among the top 15 best-matching words for variety
     final topCount = min(15, scored.length);
     return scored[rng.nextInt(topCount)].key;
   }

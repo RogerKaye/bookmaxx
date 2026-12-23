@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bookworm_deluxe/engine/bookworm_engine.dart';
+import 'package:bookworm_deluxe/models/language.dart';
 import 'package:bookworm_deluxe/models/tile.dart';
 import 'package:bookworm_deluxe/screens/game_screen.dart';
 import 'package:bookworm_deluxe/services/dictionary_service.dart';
@@ -33,12 +34,9 @@ void main() {
           }
         }
       }
-      // Specific spot checks for staggered geometry:
-      // Even (0, 0) touches odd (1, 0) and (1, 1), NOT (1, 2)
       expect(BookwormEngine.areAdjacent(const GridPos(0, 0), const GridPos(1, 0)), isTrue);
       expect(BookwormEngine.areAdjacent(const GridPos(0, 0), const GridPos(1, 1)), isTrue);
       expect(BookwormEngine.areAdjacent(const GridPos(0, 0), const GridPos(1, 2)), isFalse);
-      // Odd (1, 1) touches even (0, 0) and (0, 1), NOT (0, 2)
       expect(BookwormEngine.areAdjacent(const GridPos(1, 1), const GridPos(0, 0)), isTrue);
       expect(BookwormEngine.areAdjacent(const GridPos(1, 1), const GridPos(0, 1)), isTrue);
       expect(BookwormEngine.areAdjacent(const GridPos(1, 1), const GridPos(0, 2)), isFalse);
@@ -58,7 +56,6 @@ void main() {
         const BoardTile(id: 4, letter: 'T', kind: TileKind.normal), // 1 pt
       ];
 
-      // Word 'QUART' has length 5 -> length mult 35, bonus mult 2.0 * 1.5 = 3.0
       final breakdown = engine.calculateScore(tiles, 'QUART');
       expect(breakdown.letterPoints, 13);
       expect(breakdown.lengthMultiplier, 35);
@@ -81,12 +78,10 @@ void main() {
       final engine = BookwormEngine(dictionary: dict, random: Random(1));
       engine.startNewGame(recordPreviousAsPlayed: false);
 
-      // Place a valid 3-letter word 'CAT' in column 0 rows 0..2
       engine.columns[0][0] = const BoardTile(id: 901, letter: 'C');
       engine.columns[0][1] = const BoardTile(id: 902, letter: 'A');
       engine.columns[0][2] = const BoardTile(id: 903, letter: 'T');
 
-      // Place an active burning tile in column 2 at second-to-last row (row 5 of 7)
       engine.columns[2][5] = const BoardTile(
         id: 950,
         letter: 'Z',
@@ -103,12 +98,10 @@ void main() {
       final res1 = engine.submitCurrentWord();
       expect(res1, isNotNull);
       expect(res1!.triggeredGameOver, isFalse);
-      // Burning tile should have burned row 6 and now occupy bottom row (row 6)!
       expect(engine.columns[2][6].id, 950);
       expect(engine.columns[2][6].kind, TileKind.burning);
       expect(engine.hasDangerBurningTile, isTrue);
 
-      // Submit another word without clearing the bottom burning tile -> Game Over!
       engine.columns[0][0] = const BoardTile(id: 911, letter: 'D');
       engine.columns[0][1] = const BoardTile(id: 912, letter: 'O');
       engine.columns[0][2] = const BoardTile(id: 913, letter: 'G');
@@ -141,37 +134,104 @@ void main() {
     });
   });
 
-  group('GameScreen iPhone layout smoke test', () {
-    for (final entry in {
-      'iPhone SE': const Size(375, 667),
-      'iPhone 15': const Size(390, 844),
-    }.entries) {
-      testWidgets('renders cleanly on ${entry.key} viewport without overflow',
-          (WidgetTester tester) async {
-        tester.view.physicalSize =
-            Size(entry.value.width * 2, entry.value.height * 2);
-        tester.view.devicePixelRatio = 2.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        final dict = DictionaryService()
-          ..loadFromIterable(['BOOK', 'WORM', 'READ', 'CAT', 'PLAY']);
-        final engine = BookwormEngine(dictionary: dict, random: Random(99));
-        engine.startNewGame(recordPreviousAsPlayed: false);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildAppTheme(),
-            home: GameScreen(engine: engine),
-          ),
+  group('Russian (Cyrillic) mode', () {
+    test('generates Cyrillic board, validates Russian words & Ё->Е normalization', () {
+      final dict = DictionaryService()
+        ..loadFromIterable(
+          ['КНИГА', 'СЛОВО', 'МЁД', 'МОРЕ'],
+          language: GameLanguage.ru,
         );
-        await tester.pump(const Duration(milliseconds: 300));
+      final engine = BookwormEngine(
+        dictionary: dict,
+        initialLanguage: GameLanguage.ru,
+        random: Random(12),
+      );
+      engine.startNewGame(recordPreviousAsPlayed: false);
 
-        expect(find.text('SCORE'), findsOneWidget);
-        expect(find.text('BONUS'), findsOneWidget);
-        expect(find.text('Scramble'), findsOneWidget);
-        expect(find.text('Submit Word'), findsOneWidget);
-      });
+      final cyrillicRegex = RegExp(r'^[А-Я]$');
+      for (final col in engine.columns) {
+        for (final tile in col) {
+          expect(cyrillicRegex.hasMatch(tile.letter), isTrue,
+              reason: 'Expected Cyrillic letter, got ${tile.letter}');
+        }
+      }
+
+      // Check Russian point values
+      expect(LetterBag.pointsFor('О'), 1);
+      expect(LetterBag.pointsFor('К'), 2);
+      expect(LetterBag.pointsFor('Ф'), 8);
+      expect(LetterBag.pointsFor('Ъ'), 10);
+
+      // Ё normalization: 'МЁД' stored as 'МЕД' matches 'МЕД'
+      expect(dict.isValidWord('МЕД', language: GameLanguage.ru), isTrue);
+      expect(dict.isValidWord('МЁД', language: GameLanguage.ru), isTrue);
+
+      // Submit a 5-letter Russian word 'КНИГА' -> spawns Emerald tile!
+      engine.columns[1][0] = const BoardTile(id: 701, letter: 'К');
+      engine.columns[1][1] = const BoardTile(id: 702, letter: 'Н');
+      engine.columns[1][2] = const BoardTile(id: 703, letter: 'И');
+      engine.columns[1][3] = const BoardTile(id: 704, letter: 'Г');
+      engine.columns[1][4] = const BoardTile(id: 705, letter: 'А');
+      for (var r = 0; r < 5; r++) {
+        engine.tapTile(GridPos(1, r));
+      }
+      expect(engine.currentWord, 'КНИГА');
+      expect(engine.isCurrentWordValid, isTrue);
+
+      final res = engine.submitCurrentWord();
+      expect(res, isNotNull);
+      expect(res!.breakdown.spawnedBonusTile, TileKind.green);
+      expect(engine.score, greaterThan(0));
+    });
+  });
+
+  group('GameScreen iPhone layout smoke tests (EN & RU)', () {
+    for (final lang in [GameLanguage.en, GameLanguage.ru]) {
+      for (final entry in {
+        'iPhone SE': const Size(375, 667),
+        'iPhone 15': const Size(390, 844),
+      }.entries) {
+        testWidgets(
+            'renders cleanly in ${lang.shortLabel} on ${entry.key} without overflow',
+            (WidgetTester tester) async {
+          tester.view.physicalSize =
+              Size(entry.value.width * 2, entry.value.height * 2);
+          tester.view.devicePixelRatio = 2.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final dict = DictionaryService()
+            ..loadFromIterable(
+              ['BOOK', 'WORM', 'READ', 'CAT', 'PLAY'],
+              language: GameLanguage.en,
+            )
+            ..loadFromIterable(
+              ['КНИГА', 'СЛОВО', 'МОРЕ', 'ИГРА', 'СВЕТ'],
+              language: GameLanguage.ru,
+            );
+          final engine = BookwormEngine(
+            dictionary: dict,
+            initialLanguage: lang,
+            random: Random(99),
+          );
+          engine.startNewGame(recordPreviousAsPlayed: false);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(),
+              home: GameScreen(engine: engine),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+
+          final s = AppStrings(lang);
+          expect(find.text(s.scoreLabel), findsOneWidget);
+          expect(find.text(s.bonusLabel), findsOneWidget);
+          expect(find.text(s.scramble), findsOneWidget);
+          expect(find.text(s.submitWord), findsOneWidget);
+          expect(find.text(lang.shortLabel), findsOneWidget);
+        });
+      }
     }
   });
 }

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../engine/bookworm_engine.dart';
+import '../models/language.dart';
 import '../models/tile.dart';
 import '../theme/app_theme.dart';
 
 Future<bool> showScrambleConfirmDialog(
   BuildContext context, {
   required int level,
+  required AppStrings strings,
 }) async {
   final fires = level >= 4 ? 2 : 1;
   final result = await showDialog<bool>(
@@ -13,19 +15,20 @@ Future<bool> showScrambleConfirmDialog(
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.shuffle_rounded, color: AppColors.fire),
-          SizedBox(width: 8),
-          Text(
-            'Scramble Board?',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          const Icon(Icons.shuffle_rounded, color: AppColors.fire),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              strings.scrambleDialogTitle,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
       content: Text(
-        'Replaces all letters on the board while keeping your bonus tiles — '
-        'but ignites $fires new burning ${fires == 1 ? 'tile' : 'tiles'}.',
+        strings.scrambleDialogBody(fires),
         style: const TextStyle(
           fontSize: 14,
           height: 1.4,
@@ -35,7 +38,7 @@ Future<bool> showScrambleConfirmDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('Cancel'),
+          child: Text(strings.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(true),
@@ -45,7 +48,7 @@ Future<bool> showScrambleConfirmDialog(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-          child: const Text('Scramble'),
+          child: Text(strings.scrambleConfirm),
         ),
       ],
     ),
@@ -53,19 +56,22 @@ Future<bool> showScrambleConfirmDialog(
   return result ?? false;
 }
 
-Future<bool> showNewGameConfirmDialog(BuildContext context) async {
+Future<bool> showNewGameConfirmDialog(
+  BuildContext context, {
+  required AppStrings strings,
+}) async {
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text(
-        'Start New Game?',
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      title: Text(
+        strings.newGameDialogTitle,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
       ),
-      content: const Text(
-        'Your current board will be reset. All-time high scores and stats are kept.',
-        style: TextStyle(
+      content: Text(
+        strings.newGameDialogBody,
+        style: const TextStyle(
           fontSize: 14,
           height: 1.4,
           color: AppColors.textSecondary,
@@ -74,7 +80,7 @@ Future<bool> showNewGameConfirmDialog(BuildContext context) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('Keep Playing'),
+          child: Text(strings.keepPlaying),
         ),
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(true),
@@ -84,7 +90,7 @@ Future<bool> showNewGameConfirmDialog(BuildContext context) async {
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-          child: const Text('New Game'),
+          child: Text(strings.newGameConfirm),
         ),
       ],
     ),
@@ -97,6 +103,7 @@ Future<void> showGameOverDialog(
   required BookwormEngine engine,
   required VoidCallback onPlayAgain,
 }) async {
+  final s = engine.strings;
   final isNewHigh =
       engine.score > 0 && engine.score >= engine.stats.highScore;
 
@@ -124,18 +131,20 @@ Future<void> showGameOverDialog(
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Library Burned Down!',
-            style: TextStyle(
+          Text(
+            s.gameOverTitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
               color: AppColors.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'A burning tile reached the bottom row.',
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          Text(
+            s.gameOverSubtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 16),
           if (isNewHigh)
@@ -146,9 +155,9 @@ Future<void> showGameOverDialog(
                 color: AppColors.goldSoft,
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: const Text(
-                'NEW HIGH SCORE!',
-                style: TextStyle(
+              child: Text(
+                s.newHighScoreBadge,
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   color: AppColors.goldDark,
@@ -165,21 +174,21 @@ Future<void> showGameOverDialog(
             ),
             child: Column(
               children: [
-                _StatRow('Final Score', '${engine.score}', bold: true),
+                _StatRow(s.finalScore, '${engine.score}', bold: true),
                 const Divider(height: 14, color: AppColors.border),
-                _StatRow('Level Reached', '${engine.level}'),
+                _StatRow(s.levelReached, '${engine.level}'),
                 const SizedBox(height: 6),
-                _StatRow('Words Spelled', '${engine.wordsMade}'),
+                _StatRow(s.wordsSpelled, '${engine.wordsMade}'),
                 if (engine.sessionBestWord.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   _StatRow(
-                    'Best Word',
+                    s.bestWord,
                     '${engine.sessionBestWord} (+${engine.sessionBestWordScore})',
                   ),
                 ],
                 if (engine.sessionLongestWord.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  _StatRow('Longest Word', engine.sessionLongestWord),
+                  _StatRow(s.longestWord, engine.sessionLongestWord),
                 ],
               ],
             ),
@@ -199,9 +208,9 @@ Future<void> showGameOverDialog(
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              child: const Text(
-                'Play Again',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              child: Text(
+                s.playAgain,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
             ),
           ),
@@ -211,7 +220,12 @@ Future<void> showGameOverDialog(
   );
 }
 
-void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
+void showStatsAndRulesSheet(
+  BuildContext context,
+  BookwormEngine engine, {
+  required VoidCallback onToggleLanguage,
+}) {
+  final s = engine.strings;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -220,9 +234,9 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) => DraggableScrollableSheet(
-      initialChildSize: 0.72,
+      initialChildSize: 0.75,
       minChildSize: 0.45,
-      maxChildSize: 0.9,
+      maxChildSize: 0.92,
       expand: false,
       builder: (_, scrollController) => ListView(
         controller: scrollController,
@@ -239,13 +253,46 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Stats & Tile Guide',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  s.statsSheetTitle,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  onToggleLanguage();
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(
+                    color: AppColors.primary.withValues(alpha: 0.35),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                ),
+                icon: const Icon(Icons.translate_rounded, size: 16),
+                label: Text(
+                  engine.language.toggled.nativeName,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           // All-Time Stats Grid
@@ -259,9 +306,9 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'ALL-TIME RECORDS',
-                  style: TextStyle(
+                Text(
+                  s.allTimeRecords,
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.7,
@@ -269,33 +316,36 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
                   ),
                 ),
                 const SizedBox(height: 10),
-                _StatRow('High Score', '${engine.stats.highScore}', bold: true),
-                const SizedBox(height: 6),
-                _StatRow('Highest Level', 'Level ${engine.stats.highestLevel}'),
+                _StatRow(s.highScore, '${engine.stats.highScore}', bold: true),
                 const SizedBox(height: 6),
                 _StatRow(
-                  'Best Word',
+                  s.highestLevel,
+                  s.levelValue(engine.stats.highestLevel),
+                ),
+                const SizedBox(height: 6),
+                _StatRow(
+                  s.bestWord,
                   engine.stats.bestWord.isEmpty
                       ? '—'
                       : '${engine.stats.bestWord} (+${engine.stats.bestWordScore})',
                 ),
                 const SizedBox(height: 6),
                 _StatRow(
-                  'Longest Word',
+                  s.longestWord,
                   engine.stats.longestWord.isEmpty
                       ? '—'
                       : engine.stats.longestWord,
                 ),
                 const SizedBox(height: 6),
-                _StatRow('Total Words', '${engine.stats.totalWordsSubmitted}'),
+                _StatRow(s.totalWords, '${engine.stats.totalWordsSubmitted}'),
               ],
             ),
           ),
           if (engine.recentWords.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const Text(
-              'RECENT WORDS THIS GAME',
-              style: TextStyle(
+            Text(
+              s.recentWordsTitle,
+              style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.7,
@@ -333,9 +383,9 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
             ),
           ],
           const SizedBox(height: 18),
-          const Text(
-            'SPECIAL TILES & MULTIPLIERS',
-            style: TextStyle(
+          Text(
+            s.specialTilesTitle,
+            style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.7,
@@ -343,31 +393,30 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
             ),
           ),
           const SizedBox(height: 8),
-          const _LegendTileRow(
+          _LegendTileRow(
             kind: TileKind.green,
-            title: 'Emerald Tile (1.5×)',
-            subtitle: 'Spawned by 5-letter words. Stacks with other gems!',
+            title: s.emeraldTitle,
+            subtitle: s.emeraldSubtitle,
           ),
-          const _LegendTileRow(
+          _LegendTileRow(
             kind: TileKind.gold,
-            title: 'Gold Tile (2×)',
-            subtitle: 'Spawned by 6-letter words. Doubles your word score.',
+            title: s.goldTitle,
+            subtitle: s.goldSubtitle,
           ),
-          const _LegendTileRow(
+          _LegendTileRow(
             kind: TileKind.sapphire,
-            title: 'Sapphire Tile (2.5×)',
-            subtitle: 'Spawned by 7-letter words.',
+            title: s.sapphireTitle,
+            subtitle: s.sapphireSubtitle,
           ),
-          const _LegendTileRow(
+          _LegendTileRow(
             kind: TileKind.diamond,
-            title: 'Diamond Tile (3×)',
-            subtitle: 'Spawned by 8+ letter words. Massive multiplier!',
+            title: s.diamondTitle,
+            subtitle: s.diamondSubtitle,
           ),
-          const _LegendTileRow(
+          _LegendTileRow(
             kind: TileKind.burning,
-            title: 'Burning Tile',
-            subtitle:
-                'Burns down 1 tile each turn. Use it in a word for bonus points — if it burns out the bottom row, game over!',
+            title: s.burningTitle,
+            subtitle: s.burningSubtitle,
           ),
           const SizedBox(height: 14),
           Container(
@@ -376,9 +425,9 @@ void showStatsAndRulesSheet(BuildContext context, BookwormEngine engine) {
               color: AppColors.primarySoft,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Text(
-              'Tips: Tap or drag across adjacent tiles. Tap an earlier tile to backtrack, double-tap the last tile to submit fast, and spell the Bonus Word for 3× points + cooling 1 fire tile.',
-              style: TextStyle(
+            child: Text(
+              s.tipsText,
+              style: const TextStyle(
                 fontSize: 12.5,
                 height: 1.4,
                 fontWeight: FontWeight.w500,
@@ -404,14 +453,17 @@ class _StatRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13.5,
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w500,
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: TextStyle(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/language.dart';
 
 class PlayerStats {
   final int highScore;
@@ -62,8 +63,15 @@ class PlayerStats {
 }
 
 class StorageService {
-  static const _statsKey = 'bookworm_player_stats_v1';
-  static const _savedGameKey = 'bookworm_saved_game_v1';
+  static const _langKey = 'bookmaxx_language_v1';
+
+  String _statsKeyFor(GameLanguage lang) => lang == GameLanguage.ru
+      ? 'bookworm_player_stats_ru_v1'
+      : 'bookworm_player_stats_v1';
+
+  String _savedGameKeyFor(GameLanguage lang) => lang == GameLanguage.ru
+      ? 'bookworm_saved_game_ru_v1'
+      : 'bookworm_saved_game_v1';
 
   SharedPreferences? _prefs;
 
@@ -72,10 +80,28 @@ class StorageService {
     return _prefs!;
   }
 
-  Future<PlayerStats> loadStats() async {
+  Future<GameLanguage> loadLanguage() async {
     try {
       final prefs = await _getPrefs();
-      final raw = prefs.getString(_statsKey);
+      return GameLanguageX.fromCode(prefs.getString(_langKey));
+    } catch (_) {
+      return GameLanguage.en;
+    }
+  }
+
+  Future<void> saveLanguage(GameLanguage lang) async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString(_langKey, lang.code);
+    } catch (_) {
+      // Ignore storage errors gracefully.
+    }
+  }
+
+  Future<PlayerStats> loadStats(GameLanguage lang) async {
+    try {
+      final prefs = await _getPrefs();
+      final raw = prefs.getString(_statsKeyFor(lang));
       if (raw == null) return const PlayerStats();
       return PlayerStats.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
@@ -83,19 +109,19 @@ class StorageService {
     }
   }
 
-  Future<void> saveStats(PlayerStats stats) async {
+  Future<void> saveStats(GameLanguage lang, PlayerStats stats) async {
     try {
       final prefs = await _getPrefs();
-      await prefs.setString(_statsKey, jsonEncode(stats.toJson()));
+      await prefs.setString(_statsKeyFor(lang), jsonEncode(stats.toJson()));
     } catch (_) {
       // Ignore storage errors gracefully.
     }
   }
 
-  Future<Map<String, dynamic>?> loadSavedGame() async {
+  Future<Map<String, dynamic>?> loadSavedGame(GameLanguage lang) async {
     try {
       final prefs = await _getPrefs();
-      final raw = prefs.getString(_savedGameKey);
+      final raw = prefs.getString(_savedGameKeyFor(lang));
       if (raw == null) return null;
       return jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) {
@@ -103,19 +129,19 @@ class StorageService {
     }
   }
 
-  Future<void> saveGame(Map<String, dynamic> snapshot) async {
+  Future<void> saveGame(GameLanguage lang, Map<String, dynamic> snapshot) async {
     try {
       final prefs = await _getPrefs();
-      await prefs.setString(_savedGameKey, jsonEncode(snapshot));
+      await prefs.setString(_savedGameKeyFor(lang), jsonEncode(snapshot));
     } catch (_) {
       // Ignore storage errors gracefully.
     }
   }
 
-  Future<void> clearSavedGame() async {
+  Future<void> clearSavedGame(GameLanguage lang) async {
     try {
       final prefs = await _getPrefs();
-      await prefs.remove(_savedGameKey);
+      await prefs.remove(_savedGameKeyFor(lang));
     } catch (_) {
       // Ignore storage errors gracefully.
     }

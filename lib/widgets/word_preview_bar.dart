@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/language.dart';
 import '../models/tile.dart';
 import '../theme/app_theme.dart';
 
@@ -6,6 +7,7 @@ class WordPreviewBar extends StatelessWidget {
   final String currentWord;
   final bool isValid;
   final ScoreBreakdown breakdown;
+  final AppStrings strings;
   final String? feedbackMessage;
   final Color? feedbackColor;
   final VoidCallback? onTapSubmit;
@@ -15,6 +17,7 @@ class WordPreviewBar extends StatelessWidget {
     required this.currentWord,
     required this.isValid,
     required this.breakdown,
+    required this.strings,
     this.feedbackMessage,
     this.feedbackColor,
     this.onTapSubmit,
@@ -80,7 +83,7 @@ class WordPreviewBar extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
-                              letterSpacing: 1.8,
+                              letterSpacing: 1.6,
                               color: isValid
                                   ? AppColors.successDark
                                   : AppColors.textPrimary,
@@ -96,8 +99,8 @@ class WordPreviewBar extends StatelessWidget {
                           ],
                           if (breakdown.isBonusWord) ...[
                             const SizedBox(width: 6),
-                            const _TagChip(
-                              label: 'BONUS 3×',
+                            _TagChip(
+                              label: strings.bonusChip,
                               bg: AppColors.gold,
                               fg: Colors.white,
                             ),
@@ -105,7 +108,8 @@ class WordPreviewBar extends StatelessWidget {
                           if (isValid && breakdown.spawnedBonusTile != null) ...[
                             const SizedBox(width: 6),
                             _TagChip(
-                              label: '+${breakdown.spawnedBonusTile!.displayName}',
+                              label:
+                                  '+${strings.tileDisplayName(breakdown.spawnedBonusTile!)}',
                               bg: _rewardColor(breakdown.spawnedBonusTile!)
                                   .withValues(alpha: 0.14),
                               fg: _rewardColor(breakdown.spawnedBonusTile!),
@@ -138,7 +142,9 @@ class WordPreviewBar extends StatelessWidget {
                     )
                   else
                     Text(
-                      currentWord.length < 3 ? '3+ letters' : 'Not a word',
+                      currentWord.length < 3
+                          ? strings.tooShortHint
+                          : strings.notAWordHint,
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -162,10 +168,12 @@ class WordPreviewBar extends StatelessWidget {
                             color: feedbackColor ?? AppColors.successDark,
                           ),
                         )
-                      : const Text(
-                          'Tap or drag adjacent letters to spell a word',
-                          key: ValueKey('idle_hint'),
-                          style: TextStyle(
+                      : Text(
+                          strings.idlePrompt,
+                          key: ValueKey('idle_hint_${strings.language.code}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                             color: AppColors.textMuted,

@@ -45,7 +45,6 @@ class _BookwormAppState extends State<BookwormApp> {
 
   Future<void> _bootstrap() async {
     try {
-      await _dictionary.load();
       await _engine.initialize();
       if (mounted) {
         setState(() => _ready = true);

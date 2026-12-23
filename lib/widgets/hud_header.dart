@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/language.dart';
 import '../theme/app_theme.dart';
 
 class HudHeader extends StatelessWidget {
@@ -7,6 +8,9 @@ class HudHeader extends StatelessWidget {
   final int level;
   final double levelProgress;
   final bool hasDangerFire;
+  final AppStrings strings;
+  final bool isSwitchingLanguage;
+  final VoidCallback onToggleLanguage;
   final VoidCallback onOpenStats;
   final VoidCallback onRequestNewGame;
 
@@ -17,6 +21,9 @@ class HudHeader extends StatelessWidget {
     required this.level,
     required this.levelProgress,
     required this.hasDangerFire,
+    required this.strings,
+    required this.isSwitchingLanguage,
+    required this.onToggleLanguage,
     required this.onOpenStats,
     required this.onRequestNewGame,
   });
@@ -39,10 +46,10 @@ class HudHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            // Score + Best
+            // Score + Level + Best card
             Expanded(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(14),
@@ -51,27 +58,34 @@ class HudHeader extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
+                      flex: 4,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
-                            'SCORE',
-                            style: TextStyle(
-                              fontSize: 10,
+                          Text(
+                            strings.scoreLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 9.5,
                               fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
+                              letterSpacing: 0.7,
                               color: AppColors.textMuted,
                             ),
                           ),
-                          Text(
-                            _formatNumber(score),
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              height: 1.15,
-                              color: AppColors.textPrimary,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _formatNumber(score),
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
+                                color: AppColors.textPrimary,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
                             ),
                           ),
                         ],
@@ -81,76 +95,130 @@ class HudHeader extends StatelessWidget {
                       width: 1,
                       height: 28,
                       color: AppColors.border,
-                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primarySoft,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                'LVL $level',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primarySoft,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    strings.levelBadge(level),
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  strings.bestBadge(_formatNumber(highScore)),
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textSecondary,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 5,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: levelProgress,
+                                backgroundColor: AppColors.surfaceSubtle,
+                                valueColor: const AlwaysStoppedAnimation(
+                                  AppColors.primary,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'BEST ${_formatNumber(highScore)}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textSecondary,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        SizedBox(
-                          width: 112,
-                          height: 5,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(99),
-                            child: LinearProgressIndicator(
-                              value: levelProgress,
-                              backgroundColor: AppColors.surfaceSubtle,
-                              valueColor: const AlwaysStoppedAnimation(
-                                AppColors.primary,
-                              ),
-                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
+            // EN / RU language switcher pill
+            Tooltip(
+              message: strings.switchLangTooltip,
+              child: Material(
+                color: strings.isRu
+                    ? AppColors.primarySoft
+                    : AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: isSwitchingLanguage ? null : onToggleLanguage,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 40,
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: strings.isRu
+                            ? AppColors.primary.withValues(alpha: 0.45)
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: isSwitchingLanguage
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : Text(
+                            strings.language.shortLabel,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: strings.isRu
+                                  ? AppColors.primary
+                                  : AppColors.textPrimary,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
             _HudIconButton(
               icon: Icons.bar_chart_rounded,
-              tooltip: 'Stats & Rules',
+              tooltip: strings.statsTooltip,
               onTap: onOpenStats,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             _HudIconButton(
               icon: Icons.refresh_rounded,
-              tooltip: 'New Game',
+              tooltip: strings.newGameTooltip,
               onTap: onRequestNewGame,
             ),
           ],
@@ -165,21 +233,25 @@ class HudHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppColors.fire.withValues(alpha: 0.4)),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
+                const Icon(
                   Icons.local_fire_department_rounded,
                   size: 16,
                   color: AppColors.fireDark,
                 ),
-                SizedBox(width: 5),
-                Text(
-                  'Danger! Clear the bottom fire tile this turn!',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.fireDark,
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    strings.dangerFireBanner,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.fireDark,
+                    ),
                   ),
                 ),
               ],
@@ -213,13 +285,13 @@ class _HudIconButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            width: 42,
+            width: 38,
             height: 46,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.border),
             ),
-            child: Icon(icon, size: 20, color: AppColors.textPrimary),
+            child: Icon(icon, size: 19, color: AppColors.textPrimary),
           ),
         ),
       ),
