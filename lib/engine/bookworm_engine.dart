@@ -298,6 +298,9 @@ class BookwormEngine extends ChangeNotifier {
     }
     await dictionary.load(_language);
     await _loadOrStartForCurrentLanguage();
+    // Warm up the alternate language dictionary in the background so EN <-> RU
+    // switching is instant and works offline.
+    dictionary.load(_language.toggled).catchError((_) {});
   }
 
   /// Switches between English and Russian, keeping each language's saved board

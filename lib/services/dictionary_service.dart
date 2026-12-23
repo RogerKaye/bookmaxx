@@ -4,6 +4,7 @@ import '../models/language.dart';
 
 class DictionaryService {
   final Map<GameLanguage, Set<String>> _wordsByLang = {};
+  final Map<GameLanguage, Future<void>> _inFlightLoads = {};
 
   bool isLoadedFor(GameLanguage lang) => _wordsByLang.containsKey(lang);
 
@@ -88,8 +89,19 @@ class DictionaryService {
     return lang == GameLanguage.ru ? up.replaceAll('Ё', 'Е') : up;
   }
 
-  Future<void> load(GameLanguage language) async {
-    if (_wordsByLang.containsKey(language)) return;
+  Future<void> load(GameLanguage language) {
+    if (_wordsByLang.containsKey(language)) return Future.value();
+    final existing = _inFlightLoads[language];
+    if (existing != null) return existing;
+
+    final future = _loadInternal(language).whenComplete(() {
+      _inFlightLoads.remove(language);
+    });
+    _inFlightLoads[language] = future;
+    return future;
+  }
+
+  Future<void> _loadInternal(GameLanguage language) async {
     final assetPath = language == GameLanguage.ru
         ? 'assets/dict/words_ru.txt'
         : 'assets/dict/words.txt';

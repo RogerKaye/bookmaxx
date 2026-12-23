@@ -109,12 +109,17 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _handleToggleLanguage() async {
     HapticFeedback.selectionClick();
     final nextLang = widget.engine.language.toggled;
-    await widget.engine.setLanguage(nextLang);
-    if (!mounted) return;
-    _showFeedback(
-      widget.engine.strings.feedbackSwitchedLanguage(nextLang),
-      AppColors.primary,
-    );
+    try {
+      await widget.engine.setLanguage(nextLang);
+      if (!mounted) return;
+      _showFeedback(
+        widget.engine.strings.feedbackSwitchedLanguage(nextLang),
+        AppColors.primary,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showFeedback('Switch failed: $e', AppColors.fireDark);
+    }
   }
 
   Future<void> _handleScramble() async {

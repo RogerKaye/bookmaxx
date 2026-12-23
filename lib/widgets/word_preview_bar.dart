@@ -154,32 +154,27 @@ class WordPreviewBar extends StatelessWidget {
                 ],
               )
             : Center(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  child: feedbackMessage != null
-                      ? Text(
-                          feedbackMessage!,
-                          key: ValueKey(feedbackMessage),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: feedbackColor ?? AppColors.successDark,
-                          ),
-                        )
-                      : Text(
-                          strings.idlePrompt,
-                          key: ValueKey('idle_hint_${strings.language.code}'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textMuted,
-                          ),
+                child: feedbackMessage != null
+                    ? Text(
+                        feedbackMessage!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: feedbackColor ?? AppColors.successDark,
                         ),
-                ),
+                      )
+                    : Text(
+                        strings.idlePrompt,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
               ),
       ),
     );
