@@ -245,40 +245,40 @@ class LetterBag {
     'Z': 1,
   };
 
-  /// Balanced Russian tile weights (~42% vowels, authentic Эрудит distribution).
+  /// Playability-tuned Russian tile weights (~42% vowels, ~91% high-combo core
+  /// letters, rare/sticky letters cut in half, and Ъ omitted from random spawns).
   static const Map<String, int> _russianWeights = {
-    'О': 11,
-    'Е': 10,
-    'А': 10,
-    'И': 9,
-    'Н': 7,
-    'Т': 7,
-    'С': 6,
-    'Р': 6,
-    'В': 5,
-    'Л': 5,
-    'К': 4,
-    'М': 4,
-    'Д': 4,
-    'П': 4,
-    'У': 4,
-    'Я': 3,
-    'Б': 2,
-    'Г': 2,
-    'Ь': 2,
+    'О': 16,
+    'А': 16,
+    'Е': 15,
+    'И': 13,
+    'Н': 11,
+    'Т': 11,
+    'С': 10,
+    'Р': 10,
+    'К': 9,
+    'Л': 8,
+    'В': 8,
+    'Д': 7,
+    'М': 7,
+    'П': 7,
+    'У': 7,
+    'Б': 4,
+    'Г': 4,
+    'З': 4,
+    'Я': 4,
     'Ч': 2,
+    'Ь': 2,
     'Ы': 2,
-    'Й': 2,
-    'З': 2,
     'Ж': 2,
     'Х': 2,
-    'Ю': 1,
-    'Ш': 1,
+    'Ш': 2,
+    'Й': 2,
+    'Ю': 2,
     'Ц': 1,
     'Щ': 1,
-    'Э': 1,
     'Ф': 1,
-    'Ъ': 1,
+    'Э': 1,
   };
 
   static const Set<String> englishVowels = {'A', 'E', 'I', 'O', 'U'};
@@ -331,7 +331,7 @@ class LetterBag {
       if (forceVowel) {
         const ruVowelPool = [
           'О', 'О', 'О', 'А', 'А', 'А', 'Е', 'Е', 'Е',
-          'И', 'И', 'У', 'Я', 'Ы',
+          'И', 'И', 'У', 'Я',
         ];
         return ruVowelPool[rng.nextInt(ruVowelPool.length)];
       }

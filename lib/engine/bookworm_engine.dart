@@ -405,7 +405,7 @@ class BookwormEngine extends ChangeNotifier {
         if (LetterBag.isVowel(tile.letter, _language)) vowelCount++;
       }
     }
-    final minVowels = _language == GameLanguage.ru ? 19 : 17;
+    final minVowels = _language == GameLanguage.ru ? 21 : 17;
     var attempts = 0;
     while (vowelCount < minVowels && attempts < 40) {
       attempts++;
@@ -662,7 +662,7 @@ class BookwormEngine extends ChangeNotifier {
       }
     }
     final vowelRatio = count == 0 ? 0.38 : vowels / count;
-    final targetFloor = _language == GameLanguage.ru ? 0.34 : 0.30;
+    final targetFloor = _language == GameLanguage.ru ? 0.38 : 0.30;
     final forceVowel = vowelRatio < targetFloor && _rng.nextDouble() < 0.65;
     return BoardTile(
       id: _nextTileId++,
