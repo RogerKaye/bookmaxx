@@ -4,6 +4,7 @@ import '../models/language.dart';
 
 class DictionaryService {
   final Map<GameLanguage, Set<String>> _wordsByLang = {};
+  final Map<GameLanguage, Set<String>> _prefixesByLang = {};
   final Map<GameLanguage, Future<void>> _inFlightLoads = {};
 
   bool isLoadedFor(GameLanguage lang) => _wordsByLang.containsKey(lang);
@@ -107,13 +108,20 @@ class DictionaryService {
         : 'assets/dict/words.txt';
     final raw = await rootBundle.loadString(assetPath);
     final set = <String>{};
+    final prefixes = <String>{};
     for (final line in raw.split('\n')) {
       final w = line.trim();
       if (w.length >= 3) {
         set.add(w);
+        if (w.length <= 7) {
+          for (var i = 1; i < w.length; i++) {
+            prefixes.add(w.substring(0, i));
+          }
+        }
       }
     }
     _wordsByLang[language] = set;
+    _prefixesByLang[language] = prefixes;
   }
 
   /// For unit testing without Flutter asset bundle.
@@ -121,10 +129,28 @@ class DictionaryService {
     Iterable<String> words, {
     GameLanguage language = GameLanguage.en,
   }) {
-    _wordsByLang[language] = words
-        .map((w) => normalizeWord(w, language))
-        .where((w) => w.length >= 3)
-        .toSet();
+    final set = <String>{};
+    final prefixes = <String>{};
+    for (final raw in words) {
+      final w = normalizeWord(raw, language);
+      if (w.length >= 3) {
+        set.add(w);
+        if (w.length <= 7) {
+          for (var i = 1; i < w.length; i++) {
+            prefixes.add(w.substring(0, i));
+          }
+        }
+      }
+    }
+    _wordsByLang[language] = set;
+    _prefixesByLang[language] = prefixes;
+  }
+
+  bool hasPrefix(String prefix, {GameLanguage language = GameLanguage.en}) {
+    final normalized = normalizeWord(prefix, language);
+    final prefs = _prefixesByLang[language];
+    if (prefs == null) return false;
+    return prefs.contains(normalized);
   }
 
   bool isValidWord(String word, {GameLanguage language = GameLanguage.en}) {

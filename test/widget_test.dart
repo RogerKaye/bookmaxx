@@ -365,6 +365,48 @@ void main() {
       expect(engine.burnConsumeSeq, 1);
       expect(find.byType(GameScreen), findsOneWidget);
     });
+
+    test('two-stage earnable hints spend 1 charge on stage 1, free reveal on stage 2, and recharge on level up', () {
+      final dict = DictionaryService()
+        ..loadFromIterable(['QUARTZ', 'CAT', 'FIRE']);
+      final engine = BookwormEngine(dictionary: dict, random: Random(7));
+      engine.startNewGame(recordPreviousAsPlayed: false);
+
+      expect(engine.hintsRemaining, BookwormEngine.startingHints);
+
+      // Place a valid word 'QUARTZ' with a Gold tile in col 1 rows 0..4
+      engine.columns[1][0] =
+          const BoardTile(id: 901, letter: 'Qu', kind: TileKind.gold);
+      engine.columns[1][1] = const BoardTile(id: 902, letter: 'A');
+      engine.columns[1][2] = const BoardTile(id: 903, letter: 'R');
+      engine.columns[1][3] = const BoardTile(id: 904, letter: 'T');
+      engine.columns[1][4] = const BoardTile(id: 905, letter: 'Z');
+
+      // Stage 1: spends 1 hint, shows 1 starting tile
+      final r1 = engine.requestHint();
+      expect(r1, HintActionResult.stage1Shown);
+      expect(engine.hintsRemaining, BookwormEngine.startingHints - 1);
+      expect(engine.hintStage, 1);
+      expect(engine.visibleHintPositions.length, 1);
+
+      // Stage 2: free reveal of full word path on same turn
+      final r2 = engine.requestHint();
+      expect(r2, HintActionResult.stage2Revealed);
+      expect(engine.hintsRemaining, BookwormEngine.startingHints - 1);
+      expect(engine.hintStage, 2);
+      expect(engine.visibleHintPositions.length, greaterThanOrEqualTo(3));
+
+      // Submit QUARTZ -> levels up and earns +1 hint back!
+      for (var r = 0; r < 5; r++) {
+        engine.tapTile(GridPos(1, r));
+      }
+      final submitRes = engine.submitCurrentWord();
+      expect(submitRes, isNotNull);
+      expect(submitRes!.leveledUp, isTrue);
+      expect(submitRes.hintEarned, isTrue);
+      expect(engine.hintStage, 0);
+      expect(engine.hintsRemaining, BookwormEngine.startingHints);
+    });
   });
 
   group('GameScreen iPhone layout smoke tests (EN & RU)', () {

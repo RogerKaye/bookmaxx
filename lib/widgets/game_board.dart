@@ -240,6 +240,13 @@ class _GameBoardState extends State<GameBoard>
         final selectedCenters =
             selected.map((p) => _tileCenter(p, metrics)).toList();
 
+        final hintPositions = engine.visibleHintPositions;
+        final hintIndexByPos = <GridPos, int>{
+          for (var i = 0; i < hintPositions.length; i++) hintPositions[i]: i,
+        };
+        final hintCenters =
+            hintPositions.map((p) => _tileCenter(p, metrics)).toList();
+
         final tileWidgets = <Widget>[];
         for (var col = 0; col < BookwormEngine.numCols; col++) {
           final rows = BookwormEngine.rowsInCol(col);
@@ -249,6 +256,7 @@ class _GameBoardState extends State<GameBoard>
             final topLeft = _tileTopLeft(pos, metrics);
             final selIndex = selectedIndexByPos[pos];
             final isSelected = selIndex != null;
+            final hintIdx = hintIndexByPos[pos];
             final isDangerBottom = tile.kind == TileKind.burning &&
                 row == rows - 1 &&
                 !tile.justSpawned;
@@ -267,6 +275,7 @@ class _GameBoardState extends State<GameBoard>
                   tileSize: metrics.tileSize,
                   isSelected: isSelected,
                   selectionStep: selIndex != null ? selIndex + 1 : null,
+                  hintStep: hintIdx != null ? hintIdx + 1 : null,
                   isDangerBottom: isDangerBottom,
                   pulse: _pulseController,
                   fx: _fxController,
@@ -323,6 +332,18 @@ class _GameBoardState extends State<GameBoard>
                   ),
                 ),
               ),
+              // Golden hint path guide under tiles (Stage 2 full reveal)
+              if (hintCenters.length >= 2)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _HintPathPainter(
+                        points: hintCenters,
+                        strokeWidth: max(4.5, metrics.tileSize * 0.12),
+                      ),
+                    ),
+                  ),
+                ),
               // Connector line under tiles
               if (selectedCenters.length >= 2)
                 Positioned.fill(
@@ -369,6 +390,7 @@ class _TileView extends StatelessWidget {
   final double tileSize;
   final bool isSelected;
   final int? selectionStep;
+  final int? hintStep;
   final bool isDangerBottom;
   final Animation<double> pulse;
   final Animation<double> fx;
@@ -378,6 +400,7 @@ class _TileView extends StatelessWidget {
     required this.tileSize,
     required this.isSelected,
     required this.selectionStep,
+    required this.hintStep,
     required this.isDangerBottom,
     required this.pulse,
     required this.fx,
@@ -398,6 +421,7 @@ class _TileView extends StatelessWidget {
     final badgeFontSize = max(7.5, tileSize * 0.165);
 
     Widget buildBody(double pulseVal, double fxVal) {
+      final isHinted = hintStep != null && !isSelected;
       final glowAlpha = isDangerBottom
           ? 0.28 + pulseVal * 0.35
           : (tile.kind == TileKind.burning ? 0.14 + pulseVal * 0.16 : 0.0);
@@ -411,8 +435,10 @@ class _TileView extends StatelessWidget {
             color: style.fill,
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
-              color: style.border,
-              width: isSelected || tile.kind != TileKind.normal ? 1.6 : 1.1,
+              color: isHinted ? AppColors.gold : style.border,
+              width: isHinted
+                  ? 2.2
+                  : (isSelected || tile.kind != TileKind.normal ? 1.6 : 1.1),
             ),
             boxShadow: [
               // Crisp tactile bottom lip
@@ -426,6 +452,12 @@ class _TileView extends StatelessWidget {
                   color: AppColors.fire.withValues(alpha: glowAlpha),
                   blurRadius: isDangerBottom ? 12 : 7,
                   spreadRadius: isDangerBottom ? 1.5 : 0.5,
+                ),
+              if (isHinted)
+                BoxShadow(
+                  color: AppColors.gold.withValues(alpha: 0.32 + pulseVal * 0.32),
+                  blurRadius: 10,
+                  spreadRadius: 1.2,
                 ),
             ],
           ),
@@ -500,7 +532,7 @@ class _TileView extends StatelessWidget {
                   ),
                 ),
               ),
-              // Subtle top-right order indicator when selected
+              // Subtle top-right order indicator when selected, or golden hint step badge
               if (isSelected && selectionStep != null)
                 Positioned(
                   right: tileSize * 0.09,
@@ -512,6 +544,29 @@ class _TileView extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       height: 1.0,
                       color: style.pointsColor,
+                    ),
+                  ),
+                )
+              else if (hintStep != null)
+                Positioned(
+                  right: tileSize * 0.06,
+                  top: tileSize * 0.05,
+                  child: Container(
+                    width: max(14.0, tileSize * 0.28),
+                    height: max(14.0, tileSize * 0.28),
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: AppColors.gold,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '$hintStep',
+                      style: TextStyle(
+                        fontSize: max(8.5, tileSize * 0.17),
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),
@@ -555,8 +610,14 @@ class _TileView extends StatelessWidget {
     }
     if (tile.kind == TileKind.diamond) {
       return AnimatedBuilder(
-        animation: fx,
-        builder: (_, __) => buildBody(0.0, fx.value),
+        animation: hintStep != null ? Listenable.merge([pulse, fx]) : fx,
+        builder: (_, __) => buildBody(pulse.value, fx.value),
+      );
+    }
+    if (hintStep != null && !isSelected) {
+      return AnimatedBuilder(
+        animation: pulse,
+        builder: (_, __) => buildBody(pulse.value, 0.0),
       );
     }
     return buildBody(0.0, 0.0);
@@ -601,6 +662,41 @@ class _SelectionPathPainter extends CustomPainter {
   bool shouldRepaint(covariant _SelectionPathPainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.isValid != isValid ||
+        oldDelegate.strokeWidth != strokeWidth;
+  }
+}
+
+class _HintPathPainter extends CustomPainter {
+  final List<Offset> points;
+  final double strokeWidth;
+
+  _HintPathPainter({
+    required this.points,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(points[i].dx, points[i].dy);
+    }
+
+    final paint = Paint()
+      ..color = AppColors.gold.withValues(alpha: 0.42)
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HintPathPainter oldDelegate) {
+    return oldDelegate.points != points ||
         oldDelegate.strokeWidth != strokeWidth;
   }
 }

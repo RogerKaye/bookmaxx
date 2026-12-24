@@ -404,6 +404,7 @@ class WordSubmissionResult {
   final String levelLongestWord;
   final bool triggeredGameOver;
   final bool matchedBonusWord;
+  final bool hintEarned;
 
   const WordSubmissionResult({
     required this.word,
@@ -417,5 +418,6 @@ class WordSubmissionResult {
     required this.levelLongestWord,
     required this.triggeredGameOver,
     required this.matchedBonusWord,
+    this.hintEarned = false,
   });
 }

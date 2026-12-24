@@ -54,9 +54,26 @@ class AppStrings {
 
   // Action bar
   String get scramble => isRu ? 'Мешать' : 'Scramble';
+  String get hint => isRu ? 'Подск.' : 'Hint';
+  String get hintReveal => isRu ? 'Показать' : 'Reveal';
   String get submitWord => isRu ? 'Отправить' : 'Submit Word';
   String submitPoints(int pts) => isRu ? 'Слово  +$pts' : 'Submit  +$pts';
   String get clear => isRu ? 'Сброс' : 'Clear';
+
+  // Hint feedback
+  String get feedbackHintStage1 => isRu
+      ? 'Подсказка: начните с жёлтой плитки (нажмите ещё раз — всё слово)'
+      : 'Hint: start on the glowing tile (tap Hint again for full word)';
+  String get feedbackHintStage2 => isRu
+      ? 'Подсказка: следуйте по жёлтым цифрам!'
+      : 'Hint revealed — follow the numbered gold tiles!';
+  String get feedbackNoHintsLeft => isRu
+      ? 'Нет подсказок — получите за уровень или Бонус-слово!'
+      : 'No hints left — level up or spell Bonus Word to earn +1!';
+  String get feedbackNoWordsFound => isRu
+      ? 'Слов не найдено — попробуйте «Мешать»!'
+      : 'No words found — try Scramble!';
+  String get feedbackHintEarned => isRu ? '+1 подсказка!' : '+1 Hint!';
 
   // Feedback toasts
   String get feedbackBonusWord => isRu ? 'БОНУС-СЛОВО!' : 'BONUS WORD!';

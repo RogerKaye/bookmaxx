@@ -30,6 +30,14 @@ class RecentWordEntry {
       );
 }
 
+enum HintActionResult {
+  stage1Shown,
+  stage2Revealed,
+  alreadyRevealed,
+  noHintsLeft,
+  noWordsFound,
+}
+
 /// Core Bookmaxx (Bookworm Deluxe) game engine with full English & Russian support.
 ///
 /// Grid geometry:
@@ -39,6 +47,8 @@ class RecentWordEntry {
 /// - Total: 52 tiles on screen.
 class BookwormEngine extends ChangeNotifier {
   static const int numCols = 7;
+  static const int startingHints = 2;
+  static const int maxHints = 3;
 
   static int rowsInCol(int col) => col.isEven ? 7 : 8;
 
@@ -79,6 +89,11 @@ class BookwormEngine extends ChangeNotifier {
   int _burnConsumeSeq = 0;
   List<ConsumedTileEvent> _lastConsumedTiles = const [];
 
+  // Two-stage earnable Hint state
+  int _hintsRemaining = startingHints;
+  List<GridPos> _hintPath = const [];
+  int _hintStage = 0; // 0 = none, 1 = start tile, 2 = full path
+
   BookwormEngine({
     required this.dictionary,
     this.storage,
@@ -110,6 +125,17 @@ class BookwormEngine extends ChangeNotifier {
   String get sessionLongestWord => _sessionLongestWord;
   int get burnConsumeSeq => _burnConsumeSeq;
   List<ConsumedTileEvent> get lastConsumedTiles => _lastConsumedTiles;
+  int get hintsRemaining => _hintsRemaining;
+  int get hintStage => _hintStage;
+  bool get hasActiveHint => _hintStage > 0 && _hintPath.isNotEmpty;
+  bool get canRequestHint =>
+      !_isGameOver && (_hintStage == 1 || (_hintStage == 0 && _hintsRemaining > 0));
+
+  List<GridPos> get visibleHintPositions {
+    if (_hintPath.isEmpty || _hintStage == 0) return const [];
+    if (_hintStage == 1) return [_hintPath.first];
+    return List.unmodifiable(_hintPath);
+  }
 
   bool get hasBoard => _columns.length == numCols;
 
@@ -372,6 +398,9 @@ class BookwormEngine extends ChangeNotifier {
     _levelBestWordScore = 0;
     _levelLongestWord = '';
     _lastConsumedTiles = const [];
+    _hintsRemaining = startingHints;
+    _hintPath = const [];
+    _hintStage = 0;
 
     _generateFreshBoard();
     _pickNextBonusWord();
@@ -599,6 +628,15 @@ class BookwormEngine extends ChangeNotifier {
     }
 
     _selected.clear();
+    _hintPath = const [];
+    _hintStage = 0;
+
+    // Earn +1 hint (up to maxHints) on Level Up or Bonus Word!
+    var hintEarned = false;
+    if ((leveledUp || breakdown.isBonusWord) && _hintsRemaining < maxHints) {
+      _hintsRemaining++;
+      hintEarned = true;
+    }
 
     if (breakdown.spawnedBonusTile != null && affectedCols.isNotEmpty) {
       final targetCol = affectedCols[_rng.nextInt(affectedCols.length)];
@@ -649,6 +687,7 @@ class BookwormEngine extends ChangeNotifier {
       levelLongestWord: completedLevelLongestWord,
       triggeredGameOver: _isGameOver,
       matchedBonusWord: breakdown.isBonusWord,
+      hintEarned: hintEarned,
     );
   }
 
@@ -815,6 +854,8 @@ class BookwormEngine extends ChangeNotifier {
     if (_isGameOver || !hasBoard) return 0;
 
     _selected.clear();
+    _hintPath = const [];
+    _hintStage = 0;
     _scramblesUsed++;
 
     for (var col = 0; col < numCols; col++) {
@@ -858,6 +899,145 @@ class BookwormEngine extends ChangeNotifier {
     return added;
   }
 
+  // --- Two-Stage Hint Finder ---
+
+  /// Stage 1: spends 1 hint charge and highlights the starting tile of a smart word.
+  /// Stage 2: tapping again on the same turn reveals the full word path for free.
+  HintActionResult requestHint() {
+    if (_isGameOver || !hasBoard) return HintActionResult.noWordsFound;
+
+    if (_hintStage == 1 && _hintPath.isNotEmpty) {
+      _hintStage = 2;
+      notifyListeners();
+      return HintActionResult.stage2Revealed;
+    }
+    if (_hintStage >= 2 && _hintPath.isNotEmpty) {
+      return HintActionResult.alreadyRevealed;
+    }
+    if (_hintsRemaining <= 0) {
+      return HintActionResult.noHintsLeft;
+    }
+
+    final bestPath = _findBestHintPath();
+    if (bestPath.isEmpty) {
+      return HintActionResult.noWordsFound;
+    }
+
+    _hintsRemaining--;
+    _hintPath = bestPath;
+    _hintStage = 1;
+    notifyListeners();
+    _persistState();
+    return HintActionResult.stage1Shown;
+  }
+
+  /// Fast prefix-pruned DFS over the 52-tile staggered hex grid.
+  /// Prioritizes words that clear danger/burning tiles, then bonus tiles,
+  /// then sweet-spot 4–6 letter words.
+  List<GridPos> _findBestHintPath() {
+    const maxTiles = 6;
+    const maxCandidates = 140;
+
+    final candidates = <_HintCandidate>[];
+    final visited = <GridPos>{};
+    final path = <GridPos>[];
+
+    // Scan order: start near burning tiles first so fire-clearing words are found quickly
+    final startPositions = <GridPos>[];
+    for (var col = 0; col < numCols; col++) {
+      for (var row = 0; row < rowsInCol(col); row++) {
+        startPositions.add(GridPos(col, row));
+      }
+    }
+    startPositions.shuffle(_rng);
+    startPositions.sort((a, b) {
+      final ta = tileAt(a);
+      final tb = tileAt(b);
+      final pa = ta.kind == TileKind.burning ? 0 : (ta.kind.isBonus ? 1 : 2);
+      final pb = tb.kind == TileKind.burning ? 0 : (tb.kind.isBonus ? 1 : 2);
+      return pa.compareTo(pb);
+    });
+
+    void dfs(GridPos pos, String current) {
+      if (candidates.length >= maxCandidates) return;
+
+      visited.add(pos);
+      path.add(pos);
+
+      if (current.length >= 3 &&
+          dictionary.isValidWord(current, language: _language)) {
+        candidates.add(_scoreHintCandidate(List<GridPos>.from(path), current));
+      }
+
+      if (path.length < maxTiles &&
+          current.length < 7 &&
+          dictionary.hasPrefix(current, language: _language)) {
+        for (final next in neighborsOf(pos)) {
+          if (visited.contains(next)) continue;
+          final nextStr = current + tileAt(next).wordLetters;
+          dfs(next, nextStr);
+          if (candidates.length >= maxCandidates) break;
+        }
+      }
+
+      path.removeLast();
+      visited.remove(pos);
+    }
+
+    for (final start in startPositions) {
+      if (candidates.length >= maxCandidates) break;
+      final firstLetters = tileAt(start).wordLetters;
+      if (!dictionary.hasPrefix(firstLetters, language: _language) &&
+          firstLetters.length < 3) {
+        continue;
+      }
+      dfs(start, firstLetters);
+    }
+
+    if (candidates.isEmpty) return const [];
+    candidates.sort((a, b) => b.priority.compareTo(a.priority));
+    return candidates.first.path;
+  }
+
+  _HintCandidate _scoreHintCandidate(List<GridPos> path, String word) {
+    var priority = _rng.nextInt(15);
+
+    var clearsDangerFire = false;
+    var clearsFire = false;
+    var usesBonus = false;
+    for (final pos in path) {
+      final tile = tileAt(pos);
+      if (tile.kind == TileKind.burning) {
+        clearsFire = true;
+        if (pos.row == rowsInCol(pos.col) - 1 && !tile.justSpawned) {
+          clearsDangerFire = true;
+        }
+      } else if (tile.kind.isBonus) {
+        usesBonus = true;
+      }
+    }
+
+    if (clearsDangerFire) priority += 1200;
+    if (clearsFire) priority += 450;
+    if (usesBonus) priority += 120;
+    if (word == _bonusWord) priority += 900;
+
+    // Prefer natural, satisfying 4–6 letter words
+    if (word.length == 5) {
+      priority += 95;
+    } else if (word.length == 4) {
+      priority += 85;
+    } else if (word.length == 6) {
+      priority += 75;
+    } else if (word.length >= 7) {
+      priority += 65;
+    } else {
+      priority += 20;
+    }
+
+    return _HintCandidate(path: path, priority: priority);
+  }
+
   void _updateStats(String word, int points) {
     var updated = _stats
         .copyWith(
@@ -899,6 +1079,7 @@ class BookwormEngine extends ChangeNotifier {
         'levelBestWord': _levelBestWord,
         'levelBestWordScore': _levelBestWordScore,
         'levelLongestWord': _levelLongestWord,
+        'hintsRemaining': _hintsRemaining,
         'recentWords': _recentWords.map((e) => e.toJson()).toList(),
         'columns': _columns
             .map((col) => col.map((tile) => tile.toJson()).toList())
@@ -936,6 +1117,10 @@ class BookwormEngine extends ChangeNotifier {
       _levelBestWord = json['levelBestWord'] as String? ?? '';
       _levelBestWordScore = json['levelBestWordScore'] as int? ?? 0;
       _levelLongestWord = json['levelLongestWord'] as String? ?? '';
+      _hintsRemaining = (json['hintsRemaining'] as int? ?? startingHints)
+          .clamp(0, maxHints);
+      _hintPath = const [];
+      _hintStage = 0;
       _recentWords = (json['recentWords'] as List<dynamic>? ?? [])
           .map((e) => RecentWordEntry.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -952,4 +1137,11 @@ class BookwormEngine extends ChangeNotifier {
       storage!.saveGame(_language, toSnapshot());
     }
   }
+}
+
+class _HintCandidate {
+  final List<GridPos> path;
+  final int priority;
+
+  const _HintCandidate({required this.path, required this.priority});
 }

@@ -74,6 +74,9 @@ class _GameScreenState extends State<GameScreen> {
     if (result.leveledUp) {
       parts.add(s.feedbackLevelUp(result.newLevel));
     }
+    if (result.hintEarned) {
+      parts.add(s.feedbackHintEarned);
+    }
 
     final color = result.matchedBonusWord
         ? AppColors.goldDark
@@ -119,6 +122,26 @@ class _GameScreenState extends State<GameScreen> {
     } catch (e) {
       if (!mounted) return;
       _showFeedback('Switch failed: $e', AppColors.fireDark);
+    }
+  }
+
+  void _handleHint() {
+    final s = widget.engine.strings;
+    final res = widget.engine.requestHint();
+    switch (res) {
+      case HintActionResult.stage1Shown:
+        HapticFeedback.selectionClick();
+        _showFeedback(s.feedbackHintStage1, AppColors.goldDark);
+      case HintActionResult.stage2Revealed:
+      case HintActionResult.alreadyRevealed:
+        HapticFeedback.lightImpact();
+        _showFeedback(s.feedbackHintStage2, AppColors.goldDark);
+      case HintActionResult.noHintsLeft:
+        HapticFeedback.lightImpact();
+        _showFeedback(s.feedbackNoHintsLeft, AppColors.textSecondary);
+      case HintActionResult.noWordsFound:
+        HapticFeedback.lightImpact();
+        _showFeedback(s.feedbackNoWordsFound, AppColors.fireDark);
     }
   }
 
@@ -211,8 +234,11 @@ class _GameScreenState extends State<GameScreen> {
                         hasSelection: engine.selected.isNotEmpty,
                         isValidWord: engine.isCurrentWordValid,
                         previewPoints: breakdown.totalPoints,
+                        hintsRemaining: engine.hintsRemaining,
+                        hintStage: engine.hintStage,
                         strings: s,
                         onScramble: _handleScramble,
+                        onHint: _handleHint,
                         onSubmit: _handleSubmit,
                         onClear: () {
                           HapticFeedback.lightImpact();
