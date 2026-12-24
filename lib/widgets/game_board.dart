@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../engine/bookworm_engine.dart';
 import '../models/tile.dart';
 import '../theme/app_theme.dart';
+import 'tile_effects.dart';
 
 class GameBoard extends StatefulWidget {
   final BookwormEngine engine;
@@ -20,8 +21,12 @@ class GameBoard extends StatefulWidget {
 }
 
 class _GameBoardState extends State<GameBoard>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _pulseController;
+  late final AnimationController _fxController;
+
+  int _lastSeenBurnSeq = 0;
+  final List<ConsumedTileEvent> _activeConsumeEffects = [];
 
   GridPos? _pendingTapOnSelected;
   GridPos? _lastVisitedPos;
@@ -36,11 +41,45 @@ class _GameBoardState extends State<GameBoard>
       vsync: this,
       duration: const Duration(milliseconds: 950),
     )..repeat(reverse: true);
+
+    // Smooth continuous clock for burning sparks & diamond sparkles
+    _fxController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+    )..repeat();
+
+    _lastSeenBurnSeq = widget.engine.burnConsumeSeq;
+    widget.engine.addListener(_onEngineChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant GameBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.engine != widget.engine) {
+      oldWidget.engine.removeListener(_onEngineChanged);
+      _lastSeenBurnSeq = widget.engine.burnConsumeSeq;
+      widget.engine.addListener(_onEngineChanged);
+    }
+  }
+
+  void _onEngineChanged() {
+    final seq = widget.engine.burnConsumeSeq;
+    if (seq != _lastSeenBurnSeq) {
+      _lastSeenBurnSeq = seq;
+      final consumed = widget.engine.lastConsumedTiles;
+      if (consumed.isNotEmpty && mounted) {
+        setState(() {
+          _activeConsumeEffects.addAll(consumed);
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    widget.engine.removeListener(_onEngineChanged);
     _pulseController.dispose();
+    _fxController.dispose();
     super.dispose();
   }
 
@@ -84,8 +123,6 @@ class _GameBoardState extends State<GameBoard>
   }
 
   GridPos? _hitTest(Offset localPos, _BoardMetrics m, {required bool isDrag}) {
-    // Tighter circular hit zone during drag prevents accidental corner clips
-    // when swiping diagonally between hexagonal neighbors.
     final hitRadius = isDrag ? m.tileSize * 0.43 : m.tileSize * 0.52;
     final hitRadiusSq = hitRadius * hitRadius;
 
@@ -120,8 +157,6 @@ class _GameBoardState extends State<GameBoard>
 
     final selected = widget.engine.selected;
     if (selected.contains(pos)) {
-      // Wait for pointerUp to decide if it's a backtrack tap, double-tap submit,
-      // or the start of a drag extending from the last tile.
       _pendingTapOnSelected = pos;
     } else {
       final changed = widget.engine.tapTile(pos);
@@ -156,7 +191,6 @@ class _GameBoardState extends State<GameBoard>
       final now = DateTime.now();
       final selected = widget.engine.selected;
 
-      // Double-tapping the final tile of a valid word submits immediately!
       final isQuickRepeatOnLast = selected.isNotEmpty &&
           selected.last == pending &&
           _lastTappedPos == pending &&
@@ -206,8 +240,6 @@ class _GameBoardState extends State<GameBoard>
         final selectedCenters =
             selected.map((p) => _tileCenter(p, metrics)).toList();
 
-        // Build all 52 tiles as AnimatedPositioned widgets keyed by tile.id
-        // so tiles smoothly cascade downward when words are cleared.
         final tileWidgets = <Widget>[];
         for (var col = 0; col < BookwormEngine.numCols; col++) {
           final rows = BookwormEngine.rowsInCol(col);
@@ -217,8 +249,9 @@ class _GameBoardState extends State<GameBoard>
             final topLeft = _tileTopLeft(pos, metrics);
             final selIndex = selectedIndexByPos[pos];
             final isSelected = selIndex != null;
-            final isDangerBottom =
-                tile.kind == TileKind.burning && row == rows - 1 && !tile.justSpawned;
+            final isDangerBottom = tile.kind == TileKind.burning &&
+                row == rows - 1 &&
+                !tile.justSpawned;
 
             tileWidgets.add(
               AnimatedPositioned(
@@ -236,11 +269,36 @@ class _GameBoardState extends State<GameBoard>
                   selectionStep: selIndex != null ? selIndex + 1 : null,
                   isDangerBottom: isDangerBottom,
                   pulse: _pulseController,
+                  fx: _fxController,
                 ),
               ),
             );
           }
         }
+
+        // Fire-consume burst overlays right at each consumed tile's slot
+        final consumeOverlays = _activeConsumeEffects.map((event) {
+          final tl = _tileTopLeft(event.pos, metrics);
+          return Positioned(
+            key: ValueKey<String>('consume_${event.eventId}'),
+            left: tl.dx,
+            top: tl.dy,
+            width: metrics.tileSize,
+            height: metrics.tileSize,
+            child: ConsumedTileOverlay(
+              event: event,
+              tileSize: metrics.tileSize,
+              onComplete: () {
+                if (!mounted) return;
+                setState(() {
+                  _activeConsumeEffects.removeWhere(
+                    (e) => e.eventId == event.eventId,
+                  );
+                });
+              },
+            ),
+          );
+        }).toList();
 
         return Listener(
           behavior: HitTestBehavior.opaque,
@@ -279,6 +337,7 @@ class _GameBoardState extends State<GameBoard>
                   ),
                 ),
               ...tileWidgets,
+              ...consumeOverlays,
             ],
           ),
         );
@@ -312,6 +371,7 @@ class _TileView extends StatelessWidget {
   final int? selectionStep;
   final bool isDangerBottom;
   final Animation<double> pulse;
+  final Animation<double> fx;
 
   const _TileView({
     required this.tile,
@@ -320,6 +380,7 @@ class _TileView extends StatelessWidget {
     required this.selectionStep,
     required this.isDangerBottom,
     required this.pulse,
+    required this.fx,
   });
 
   @override
@@ -336,7 +397,7 @@ class _TileView extends StatelessWidget {
     final pointSize = max(9.0, tileSize * 0.19);
     final badgeFontSize = max(7.5, tileSize * 0.165);
 
-    Widget buildBody(double pulseVal) {
+    Widget buildBody(double pulseVal, double fxVal) {
       final glowAlpha = isDangerBottom
           ? 0.28 + pulseVal * 0.35
           : (tile.kind == TileKind.burning ? 0.14 + pulseVal * 0.16 : 0.0);
@@ -369,6 +430,7 @@ class _TileView extends StatelessWidget {
             ],
           ),
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
               // Main letter
               Center(
@@ -453,6 +515,32 @@ class _TileView extends StatelessWidget {
                     ),
                   ),
                 ),
+              // Tasteful prismatic sheen + star glints on Diamond tiles
+              if (tile.kind == TileKind.diamond)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: DiamondSparklePainter(
+                        progress: fxVal,
+                        seed: tile.id,
+                        cornerRadius: radius,
+                      ),
+                    ),
+                  ),
+                ),
+              // Rising ember sparks on Burning tiles
+              if (tile.kind == TileKind.burning)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: BurningSparksPainter(
+                        progress: fxVal,
+                        seed: tile.id,
+                        isDanger: isDangerBottom,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -461,11 +549,17 @@ class _TileView extends StatelessWidget {
 
     if (tile.kind == TileKind.burning) {
       return AnimatedBuilder(
-        animation: pulse,
-        builder: (_, __) => buildBody(pulse.value),
+        animation: Listenable.merge([pulse, fx]),
+        builder: (_, __) => buildBody(pulse.value, fx.value),
       );
     }
-    return buildBody(0.0);
+    if (tile.kind == TileKind.diamond) {
+      return AnimatedBuilder(
+        animation: fx,
+        builder: (_, __) => buildBody(0.0, fx.value),
+      );
+    }
+    return buildBody(0.0, 0.0);
   }
 }
 

@@ -100,6 +100,10 @@ void main() {
       final res1 = engine.submitCurrentWord();
       expect(res1, isNotNull);
       expect(res1!.triggeredGameOver, isFalse);
+      // Verify the tile at (2, 6) was recorded as consumed by fire!
+      expect(engine.burnConsumeSeq, 1);
+      expect(engine.lastConsumedTiles.length, 1);
+      expect(engine.lastConsumedTiles.first.pos, const GridPos(2, 6));
       expect(engine.columns[2][6].id, 950);
       expect(engine.columns[2][6].kind, TileKind.burning);
       expect(engine.hasDangerBurningTile, isTrue);
@@ -311,6 +315,55 @@ void main() {
       expect(find.text('Level 2 Reached!'), findsOneWidget);
       expect(find.text('QUARTZ'), findsNWidgets(2));
       expect(find.text('+2,530'), findsOneWidget);
+    });
+
+    testWidgets('burning sparks, fire-consume overlay, and diamond sparkle render cleanly',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dict = DictionaryService()..loadFromIterable(['CAT', 'DOG']);
+      final engine = BookwormEngine(dictionary: dict, random: Random(11));
+      engine.startNewGame(recordPreviousAsPlayed: false);
+
+      engine.columns[0][0] = const BoardTile(id: 601, letter: 'C');
+      engine.columns[0][1] = const BoardTile(id: 602, letter: 'A');
+      engine.columns[0][2] = const BoardTile(id: 603, letter: 'T');
+      engine.columns[3][2] = const BoardTile(
+        id: 610,
+        letter: 'D',
+        kind: TileKind.diamond,
+      );
+      engine.columns[2][2] = const BoardTile(
+        id: 620,
+        letter: 'F',
+        kind: TileKind.burning,
+        justSpawned: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: GameScreen(engine: engine),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Trigger a word submit so the burning tile at (2, 2) consumes (2, 3)
+      engine.tapTile(const GridPos(0, 0));
+      engine.tapTile(const GridPos(0, 1));
+      engine.tapTile(const GridPos(0, 2));
+      engine.submitCurrentWord();
+
+      // Pump through the 560ms consume animation cleanly
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(engine.burnConsumeSeq, 1);
+      expect(find.byType(GameScreen), findsOneWidget);
     });
   });
 

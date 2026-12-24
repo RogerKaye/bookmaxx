@@ -376,6 +376,22 @@ class ScoreBreakdown {
   );
 }
 
+class ConsumedTileEvent {
+  final int eventId;
+  final GridPos pos;
+  final String letter;
+  final int points;
+  final TileKind kind;
+
+  const ConsumedTileEvent({
+    required this.eventId,
+    required this.pos,
+    required this.letter,
+    required this.points,
+    required this.kind,
+  });
+}
+
 class WordSubmissionResult {
   final String word;
   final ScoreBreakdown breakdown;

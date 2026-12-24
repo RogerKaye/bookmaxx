@@ -75,6 +75,10 @@ class BookwormEngine extends ChangeNotifier {
   int _levelBestWordScore = 0;
   String _levelLongestWord = '';
 
+  // Visual effect stream for tiles consumed by burning tiles
+  int _burnConsumeSeq = 0;
+  List<ConsumedTileEvent> _lastConsumedTiles = const [];
+
   BookwormEngine({
     required this.dictionary,
     this.storage,
@@ -104,6 +108,8 @@ class BookwormEngine extends ChangeNotifier {
   String get sessionBestWord => _sessionBestWord;
   int get sessionBestWordScore => _sessionBestWordScore;
   String get sessionLongestWord => _sessionLongestWord;
+  int get burnConsumeSeq => _burnConsumeSeq;
+  List<ConsumedTileEvent> get lastConsumedTiles => _lastConsumedTiles;
 
   bool get hasBoard => _columns.length == numCols;
 
@@ -365,6 +371,7 @@ class BookwormEngine extends ChangeNotifier {
     _levelBestWord = '';
     _levelBestWordScore = 0;
     _levelLongestWord = '';
+    _lastConsumedTiles = const [];
 
     _generateFreshBoard();
     _pickNextBonusWord();
@@ -693,6 +700,7 @@ class BookwormEngine extends ChangeNotifier {
 
   GridPos? _advanceBurningTiles() {
     GridPos? gameOverAt;
+    final consumed = <ConsumedTileEvent>[];
 
     for (var col = 0; col < numCols; col++) {
       final height = rowsInCol(col);
@@ -717,7 +725,18 @@ class BookwormEngine extends ChangeNotifier {
       if (toDestroy.isNotEmpty) {
         final kept = <BoardTile>[];
         for (var row = 0; row < height; row++) {
-          if (!toDestroy.contains(row)) {
+          if (toDestroy.contains(row)) {
+            final victim = _columns[col][row];
+            consumed.add(
+              ConsumedTileEvent(
+                eventId: _nextTileId++,
+                pos: GridPos(col, row),
+                letter: victim.letter,
+                points: victim.points,
+                kind: victim.kind,
+              ),
+            );
+          } else {
             kept.add(_columns[col][row]);
           }
         }
@@ -727,6 +746,13 @@ class BookwormEngine extends ChangeNotifier {
         );
         _columns[col] = [...replacement, ...kept];
       }
+    }
+
+    if (consumed.isNotEmpty) {
+      _lastConsumedTiles = List.unmodifiable(consumed);
+      _burnConsumeSeq++;
+    } else {
+      _lastConsumedTiles = const [];
     }
 
     return gameOverAt;
